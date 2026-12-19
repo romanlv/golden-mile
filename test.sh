@@ -281,7 +281,7 @@ assert(longestStop<22&&shortestTrip>80)
 // A person with no time to dodge must stop the car, even when both
 // endpoints of the step are outside the pedestrian's collision volume.
 Object.assign(walker,{x:east-46,z:500,jump:null,scan:Infinity})
-for(const [v,slide,dx,dz,dt] of [[1000/3.6,0,0,5,.04],[-12,0,0,-3,.09],[0,22,-2,0,.06]]){
+for(const [v,slide,dx,dz,dt] of [[1000/3.6,0,0,5,.04],[-12,0,0,-3,.09],[0,36,-2,0,.06]]){
  stage(player,walker.x+dx,walker.z+dz)
  player.v=v;player.slide=slide
  drive(player,dt)
@@ -290,12 +290,67 @@ for(const [v,slide,dx,dz,dt] of [[1000/3.6,0,0,5,.04],[-12,0,0,-3,.09],[0,22,-2,
  assert(dx?player.x<walker.x-player.spec.width:Math.sign(dz)*(player.z-walker.z)>player.spec.length)
  assert(!occupied(walker.x,walker.z))
 }
-stage(player,walker.x,walker.z+player.spec.length+.53)
+stage(player,walker.x,walker.z+player.spec.length+.39)
 player.v=8;drive(player,.01)
 assert.equal(player.v,0)
 player.v=-5;drive(player,.01)
 assert(player.v<0)
-console.log('Emergency braking and reverse clearance passed')
+// Close alongside a walker is safe. A direct emergency stop must release
+// without requiring the player to reverse or let go of the accelerator.
+stage(player,walker.x+player.spec.width+.36,walker.z+4)
+player.v=24
+for(let i=0;i<40;i++)drive(player,.01)
+assert(player.v>20&&player.z<walker.z-4)
+stage(player,walker.x,walker.z+player.spec.length+.4)
+Object.assign(walker,{jump:null,evade:null,scan:Infinity,cross:true,wait:true})
+player.v=12
+drive(player,.01)
+assert.equal(player.v,0)
+const crossingZ=walker.z
+keys.KeyW=true
+for(let i=0;i<90;i++){
+ clock+=.01;pedestrian(walker,.01);drive(player,.01)
+ assert(!occupied(walker.x,walker.z),'car overlaps pedestrian')
+}
+keys.KeyW=false
+assert(player.z<crossingZ-player.spec.length&&player.v>5)
+console.log('Emergency braking, clearance and automatic restart passed')
+const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55}
+for(const [kind,count] of Object.entries(counts)){
+ const posts=poles.filter(p=>p.kind===kind)
+ assert.equal(posts.length,count)
+ for(const p of posts)assert(colliders.includes(p))
+ const p=posts.find(p=>!p.down&&people.every(o=>distance(o,p)>10)&&cars.every(o=>distance(o,p)>10)&&colliders.every(b=>b===p||abs(b.x-p.x)>b.w+1.5||abs(b.z-p.z)>b.d+7))
+ stage(player,p.x,p.z+player.spec.length+p.d+.01)
+ player.v=kind==="umbrella"?.8:2
+ drive(player,.025)
+ assert(!p.down&&player.v<.5,kind+' slow bump')
+ player.v=-3;drive(player,.02)
+ assert(player.v<0&&player.z>p.z+player.spec.length+p.d,kind+' reverse away')
+ stage(player,p.x+player.spec.width+p.w+.06,p.z+4)
+ player.v=20
+ for(let n=0;n<39;n++)drive(player,.01)
+ assert(!p.down&&player.v>16&&player.damage===0,kind+' close pass')
+ stage(player,p.x,p.z+4)
+ player.v=1000/3.6
+ clock+=1
+ drive(player,.034)
+ assert(p.down&&player.damage>0&&player.v<260,kind+' swept impact')
+ assert(falling.find(f=>f.p===p).g.children.length===p.model.children.length+Number(!!p.sign))
+ if(p.flare)assert(!p.flare.visible)
+ const matrix=new T.Matrix4()
+ for(const {batch} of p.batches){
+  batch.getMatrixAt(p.index,matrix)
+  assert.equal(matrix.determinant(),0)
+ }
+ if(p.pool){pools.getMatrixAt(p.index,matrix);assert.equal(matrix.determinant(),0)}
+ for(let n=0;n<180;n++)updatePoles(.02)
+ stage(player,p.x,p.z+4)
+ player.v=20
+ for(let n=0;n<39;n++)drive(player,.01)
+ assert(player.v>16&&player.damage===0&&player.z<p.z-2,kind+' fallen post clearance')
+ console.log(kind,count,'impacts and clearances passed')
+}
 console.log('All game checks passed')
 JS
 "$builder" "$tmp/gmtest.js" --bundle --platform=node --outfile="$tmp/gmtest.cjs"

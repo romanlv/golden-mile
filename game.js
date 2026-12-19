@@ -339,6 +339,7 @@ for(let i=0;i<8;i++){
   box(town,concrete,x,.037,z,58,.075,51)
  }
 }
+const shades=[[],[]]
 for(let j=0;j<(south-north)/pitch-1;j++){
  let z=north+pitch*1.5+j*pitch
  if(j%3!==2){
@@ -364,17 +365,10 @@ for(let j=0;j<(south-north)/pitch-1;j++){
   box(town,tile,x,6.33,z,10,.47,9)
   for(let k of [-1,1])for(let t of [-1,1])cyl(town,bark,x+3.8*k,1,z+3*t,.23,2)
   for(let k=-2;k<=2;k++){
-   cyl(town,bark,x+k*13,1.33,z+19,.049,2.66)
-   cyl(town,k%2?pink:white,x+k*13,2.9,z+19,2.4,.94,9,.14)
+   shades[abs(k)%2].push([x+k*13,z+19])
   }
  }
 }
-// Long-distance light masts on the coast and runway approaches.
-for(let z=north+23;z<south;z+=46)for(let x of [west+11,east-69,east-23]){
- cyl(roads,steel,x,4.3,z,.123,8.6,6,.069)
- box(roads,lamps,x,8.61,z,1.75,.14,.63)
-}
-
 // Group the outer scenery by district so that distant meshes can be culled.
 const districts=new Map()
 function sector(x,z){
@@ -436,7 +430,7 @@ for(let x=46;x<east-184;x+=pitch)for(let z=north+138;z<south;z+=pitch){
     }
    }
    if(v>.48){
-    for(let d of [-1,1])box(g,yellow,x+d*20,15,z,1,30,1.2)
+    for(let d of [-1,1]){box(g,yellow,x+d*20,15,z,1,30,1.2);solid(x+d*20,z,1,1.2,30)}
     box(g,yellow,x,29,z,57,2,2)
     box(g,shopGlass,x+6,26,z,5,4,3)
     box(g,pink,x+28,30.2,z,.7,.56,.7)
@@ -455,12 +449,6 @@ for(let d of [-1,1]){
  for(let j=0;j<Math.floor(halfRun/13);j++){
   for(let k of [-1,1])box(runway,j*13>halfRun-140?pink:aqua,k*16,.094,d*(j+.5)*13,.39,.189,.39)
  }
-}
-for(let [x,z,r] of [[7,north+62,0],[7,south-62,PI],[east-64,7,-PI/2],[west+57,-7,PI/2]]){
- const g=group(decor,x,0,z);g.rotation.y=r
- box(g,steel,0,4.8,0,9.4,2,.21)
- label(g,'←   COAST LOOP   →',0,4.8,.12,9,1.76,0,'#fff5df','#14665f')
- cyl(g,steel,4.1,2.4,0,.095,4.8)
 }
 for(let j=0;j<32;j++){
  let x=west-167-rand()*270,z=-180-rand()*250
@@ -499,25 +487,12 @@ for(let i=0;i<N;i++)for(let j=0;j<N;j++)for(let t of [16,70]){
 }
 const matrices=palms.map(([x,z])=>{let obj=new T.Object3D();obj.position.set(x,0,z);obj.rotation.y=rand()*6.28;obj.scale.setScalar(.74+rand()*.55);obj.updateMatrix();return obj.matrix})
 for(let o of palm.children){const inst=new T.InstancedMesh(o.geometry,o.material,palms.length);matrices.forEach((m,i)=>inst.setMatrixAt(i,m));inst.castShadow=true;world.add(inst)}
-for(let i=0;i<=N;i++)for(let j=0;j<N;j++)for(let k of [23,68]){
- let x=i*pitch+(i? -10.6:-11),z=Z+j*pitch+k
- cyl(roads,steel,x,3.5,z,.13,7,8,.07);rod(roads,steel,V(x,7,z),V(x+2.1,7.6,z),.07)
- box(roads,lamps,x+2.1,7.55,z,1,.12,.42)
- if(i<2)glow(decor,x+2.1,7.46,z,2,1.5,0xffad65,.58)
-}
-// Signals and street-name blades at junctions
-// Instanced pools illuminate the wet pavement beneath the waterfront lamps.
+// Instanced pavement lighting switches off with each streetlight.
 const lamplight=new T.MeshBasicMaterial({map:glowTex,color:0xffac57,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
 const pools=new T.InstancedMesh(plane,lamplight,(N+1)*N*2)
-let poolIndex=0
-for(let i=0;i<=N;i++)for(let j=0;j<N;j++)for(let k of [23,68]){
- const tr=new T.Object3D()
- tr.position.set(i*pitch-7.1,.041,Z+j*pitch+k);tr.scale.set(15,20,1);tr.rotation.x=-PI/2;tr.updateMatrix()
- pools.setMatrixAt(poolIndex++,tr.matrix)
-}
 scene.add(pools)
 const signalRed=flat(0xff2e15),signalGreen=flat(0x4dff97),amber=flat(0x593324)
-const mast=new T.Group(),falling=[],poles=[],batches=[]
+const mast=new T.Group(),falling=[],poles=[]
 cyl(mast,steel,0,3.2,0,.115,6.4,10,.073)
 cyl(mast,steel,0,.46,0,.19,.91,10,.15)
 for(let h of [.23,.67])cyl(mast,yellow,0,h,0,.193,.095)
@@ -530,43 +505,95 @@ for(let k=-1;k<=1;k++){
  box(mast,steel,-6.3,y+.176,.32,.41,.034,.25)
 }
 box(mast,0x165b53,-1.22,4.26,0,2.81,.62,.093)
-bake(mast)
-mast.updateMatrixWorld()
-for(let part of mast.children){
- const batch=new T.InstancedMesh(part.geometry,part.material,2*(N+1)**2)
- batch.castShadow=batch.receiveShadow=true;world.add(batch)
- batches.push({batch,local:part.matrix})
+// Keep geometry instanced but give each upright its own collision and light state.
+function poleType(kind,model,count,top){
+ bake(model);model.updateMatrixWorld()
+ const batches=model.children.map(part=>{
+  const batch=new T.InstancedMesh(part.geometry,part.material,count)
+  batch.castShadow=batch.receiveShadow=true;world.add(batch)
+  return {batch,local:part.matrix}
+ })
+ let index=0
+ return (x,z,yaw=0,extra={})=>{
+  const p={x,z,w:.19,d:.19,c:1,s:0,top,index:index++,yaw,pole:true,kind,model,batches,...extra}
+  cyl(roads,steel,x,.085,z,.24,.17,10)
+  poles.push(p);colliders.push(p);showPole(p,true)
+  return p
+ }
 }
 function showPole(p,visible){
  const m=new T.Matrix4().makeRotationY(p.yaw).setPosition(p.x,0,p.z)
  if(!visible)m.makeScale(0,0,0)
- for(let {batch,local} of batches){
+ for(let {batch,local} of p.batches){
   batch.setMatrixAt(p.index,m.clone().multiply(local));batch.instanceMatrix.needsUpdate=true
  }
  if(p.sign)p.sign.visible=visible
+ if(p.flare)p.flare.visible=visible
+ if(p.pool){
+  pools.setMatrixAt(p.index,visible?p.pool:m);pools.instanceMatrix.needsUpdate=true
+ }
 }
+const signalPost=poleType('signal',mast,2*(N+1)**2,6.4)
 for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)for(let sign of [-1,1]){
  const x=i*pitch+10.45*sign,z=Z+j*pitch-10.46*sign
- const p={x,z,w:.19,d:.19,c:1,s:0,top:6.4,index:poles.length,yaw:sign>0?0:PI,pole:true}
+ const p=signalPost(x,z,sign>0?0:PI)
  if(i===0&&sign>0)p.sign=label(decor,['NORTH DR','PALM ST','SOL AVE','OCEAN DR','PIER RD','COVE ST','BAY AVE','SOUTH DR'][j],x-1.22,4.26,z+.052,2.71,.56,0,'#fffef1','#165b53')
- cyl(roads,steel,x,.085,z,.24,.17,10)
- poles.push(p);colliders.push(p);showPole(p,true)
+}
+const streetlamp=new T.Group()
+cyl(streetlamp,steel,0,3.5,0,.13,7,8,.07)
+rod(streetlamp,steel,V(0,7,0),V(2.1,7.6,0),.07)
+box(streetlamp,lamps,2.1,7.55,0,1,.12,.42)
+const streetPost=poleType('streetlight',streetlamp,(N+1)*N*2,7.6)
+for(let i=0;i<=N;i++)for(let j=0;j<N;j++)for(let k of [23,68]){
+ const x=i*pitch+(i?-10.6:-11),z=Z+j*pitch+k
+ const tr=new T.Object3D()
+ tr.position.set(i*pitch-7.1,.041,z);tr.scale.set(15,20,1);tr.rotation.x=-PI/2;tr.updateMatrix()
+ const flare=i<2?glow(decor,x+2.1,7.46,z,2,1.5,0xffad65,.58):null
+ streetPost(x,z,0,{pool:tr.matrix,flare})
+}
+const floodlight=new T.Group()
+cyl(floodlight,steel,0,4.3,0,.123,8.6,6,.069)
+box(floodlight,lamps,0,8.61,0,1.75,.14,.63)
+const lightPost=poleType('floodlight',floodlight,3*(south-north)/46,8.7)
+for(let z=north+23;z<south;z+=46)for(let x of [west+11,east-69,east-23])lightPost(x,z)
+const coastSign=new T.Group()
+box(coastSign,steel,-4.1,4.8,0,9.4,2,.21)
+label(coastSign,'←   COAST LOOP   →',-4.1,4.8,.12,9,1.76,0,'#fff5df','#14665f')
+cyl(coastSign,steel,0,2.4,0,.095,4.8)
+const signPost=poleType('sign',coastSign,4,5.8)
+for(let [x,z,r] of [[7,north+62,0],[7,south-62,PI],[east-64,7,-PI/2],[west+57,-7,PI/2]]){
+ signPost(x+4.1*cos(r),z-4.1*sin(r),r)
+}
+for(const [index,places] of shades.entries()){
+ const shade=new T.Group()
+ cyl(shade,bark,0,1.33,0,.049,2.66)
+ cyl(shade,index?pink:white,0,2.9,0,2.4,.94,9,.14)
+ const umbrella=poleType('umbrella',shade,places.length,3.4)
+ for(const [x,z] of places)umbrella(x,z,0,{w:.065,d:.065})
 }
 function hitPole(a,p,nx,nz){
  const s=sin(a.h),c=cos(a.h),vx=s*a.v+c*a.slide,vz=-c*a.v+s*a.slide
  const speed=-(vx*nx+vz*nz)
- if(speed<4.2)return false
- const x=p.x-a.x,z=p.z-a.z,loss=min(speed*.72,(3+speed*.1)*1450/masses[a.id],13)
+ if(speed<(p.kind==='umbrella'?1:4.2)){
+  if(a===player&&speed>.04&&clock>(a.postNotice||0)){
+   a.postNotice=clock+1.8
+   noiseHit(.12);a.impact=clock;a.kick=-.034*Math.sign(a.v)
+   notify('Bumped a post   •   Back up to steer clear',1.5)
+  }
+  return false
+ }
+ const x=p.x-a.x,z=p.z-a.z,loss=min(speed*.8,(4+speed*.21)*1450/masses[a.id],24)
  a.v+=loss*(nx*s-nz*c);a.slide+=loss*(nx*c+nz*s)
  a.turn+=clamp((x*nz-z*nx)*loss*.095,-1,1)
+ a.impact=clock;a.kick=clamp(loss*(nx*s-nz*c)*.014,-.19,.19)
  crush(a,x*c+z*s,z*c-x*s,min(25,3+speed*.39))
  showPole(p,false)
- const g=mast.clone()
- for(let part of g.children)if([signalGreen,signalRed,amber].includes(part.material))part.material=steel
+ const g=p.model.clone()
+ for(let part of g.children)if([lamps,signalGreen,signalRed,amber].includes(part.material))part.material=steel
  if(p.sign){const sign=p.sign.clone();sign.visible=true;sign.position.set(-1.22,4.26,.052);g.add(sign)}
  world.add(g);g.position.set(p.x,.1,p.z);g.rotation.order='YXZ';g.rotation.y=p.yaw
- const dir=cos(p.yaw)*vz<0?-1:1
- falling.push({p,g,dir,yaw:angle(atan2(dir*vx,dir*vz)-p.yaw),t:0,rate:min(4,1.1+speed*.055)})
+ const dir=sin(p.yaw)*vx+cos(p.yaw)*vz<0?-1:1
+ falling.push({p,g,dir,yaw:angle(atan2(dir*vx,dir*vz)-p.yaw),t:0,vx:clamp(vx*.65,-24,24),vz:clamp(vz*.65,-24,24),rate:min(7,1.1+speed*.105)})
  p.down=true
  if(distance(a,player)<42){
   noiseHit(.46)
@@ -579,6 +606,8 @@ function updatePoles(dt){
   const f=falling[i],{p,g,dir}=f
   f.t+=dt
   if(!f.landed){
+   g.position.x+=f.vx*dt;g.position.z+=f.vz*dt
+   f.vx*=Math.exp(-dt*4);f.vz*=Math.exp(-dt*4)
    f.rate+=dt*5*sin(abs(g.rotation.x)+.2)
    g.rotation.x+=dir*f.rate*dt
    if(abs(g.rotation.x)>=PI/2){
@@ -587,9 +616,9 @@ function updatePoles(dt){
     f.bounced=true;f.rate*=-.2;f.landed=abs(f.rate)<.34
    }
    const k=abs(g.rotation.x)*2/PI
-   g.rotation.y=p.yaw+f.yaw*k;g.position.y=.1+.28*k
+   g.rotation.y=p.yaw+f.yaw*k;g.position.y=.1+(p.kind==='umbrella'?2.2:.28)*k
   }
-  if(f.t>35&&distance(player,p)>95){
+  if(f.t>35&&distance(player,p)>95&&!occupied(p.x,p.z)){
    world.remove(g);falling.splice(i,1);p.down=false;showPole(p,true)
   }
  }
@@ -1482,10 +1511,38 @@ function spin(a,dt){
  a.turn*=Math.exp(-dt*2.65)
 }
 function bodyPoints(a){let d=a.spec.length-a.spec.width;return [-d,0,d]}
-function contacts(a){
+// Intersect a post with the swept car in vehicle coordinates. Check the
+// entry face before the overlap solver can mistake a fast hit for a scrape.
+function sweepPost(a,p,x,z){
+ const s=sin(a.h),c=cos(a.h),dx=a.x-x,dz=a.z-z
+ const vx=dx*c+dz*s,vz=dx*s-dz*c
+ const side=(p.x-x)*c+(p.z-z)*s,front=(p.x-x)*s-(p.z-z)*c
+ const w=a.spec.width+p.w,l=a.spec.length+p.d
+ const tx=(side-w)/(vx||1e-10),ux=(side+w)/(vx||1e-10)
+ const tz=(front-l)/(vz||1e-10),uz=(front+l)/(vz||1e-10)
+ const lateral=min(tx,ux),forward=min(tz,uz),t=max(lateral,forward)
+ if(t<0||t>1||t>min(max(tx,ux),max(tz,uz)))return false
+ const nx=lateral>forward?-Math.sign(vx)*c:-Math.sign(vz)*s
+ const nz=lateral>forward?-Math.sign(vx)*s:Math.sign(vz)*c
+ const speed=hypot(a.v,a.slide)
+ a.x=x+dx*t;a.z=z+dz*t
+ if(hitPole(a,p,nx,nz)){
+  const before=hypot(dx,dz),remaining=(1-t)*before
+  const scale=remaining/max(.01,speed)
+  a.x+=(s*a.v+c*a.slide)*scale;a.z+=(s*a.slide-c*a.v)*scale
+ }else{
+  bump(a,nx,nz,.002,0,null,0,p.x,p.z)
+ }
+ return true
+}
+function contacts(a,x=a.x,z=a.z){
+ const travelX=abs(x-a.x),travelZ=abs(z-a.z)
  for(let b of colliders){
   if(b.down)continue
-  if(abs(a.x-b.x)>b.w+3||abs(a.z-b.z)>b.d+3)continue
+  if(b.pole){
+   if(abs(a.x-b.x)>travelX+4||abs(a.z-b.z)>travelZ+4)continue
+   if(sweepPost(a,b,x,z))continue
+  }else if(abs(a.x-b.x)>b.w+3||abs(a.z-b.z)>b.d+3)continue
   resolve(a,null,b)
  }
  for(let b of cars){
@@ -1613,8 +1670,8 @@ function guardCrossing(a,x,z,h){
  if(a.alt>2.2)return
  const dx=a.x-x,dz=a.z-z,c=cos(a.h),s=sin(a.h)
  const side=dx*c+dz*s,along=dx*s-dz*c
- const w=a.spec.width+.52,l=a.spec.length+.52
- let limit=1
+ const w=a.spec.width+.33,l=a.spec.length+.38
+ let limit=1,person
  for(const p of people){
   const X=p.x-x,Z=p.z-z
   if(abs(X)>abs(dx)+5||abs(Z)>abs(dz)+5)continue
@@ -1625,16 +1682,23 @@ function guardCrossing(a,x,z,h){
   const enter=max(0,min(left,right),min(rear,front))
   if(enter>=limit||enter>min(max(left,right),max(rear,front)))continue
   // Allow backing away when a pedestrian is already beside the bumper.
-  if(!enter&&abs(u)<w&&abs(v)<l&&
-    (w-abs(u)<l-abs(v)?u*side<0:v*along<0))continue
-  limit=enter
-  p.scan=0
-  p.alert=clock+1.7
+  if(!enter&&abs(u)<=w&&abs(v)<=l&&
+    (w-abs(u)<l-abs(v)?u*side<=1e-7:v*along<=1e-7))continue
+  limit=enter;person=p
  }
  if(limit>=1)return
+ // Keep the approach direction after braking, so the walker still knows
+ // which way to move even if the car is now stationary.
+ const travel=hypot(dx,dz)
+ if(travel<1e-8)return
+ person.scan=0;person.alert=clock+1.7
+ if(!person.jump||person.jump.t>person.jump.duration+.1){
+  const ex=-dz/travel,ez=dx/travel
+  person.evade={a,x:ex,z:ez,side:(person.x-x)*ex+(person.z-z)*ez,v:hypot(a.v,a.slide)}
+ }
  const t=max(0,limit-.04/max(.001,hypot(dx,dz)))
  a.x=x+dx*t;a.z=z+dz*t;a.h=h
- if(a===player&&hypot(a.v,a.slide)>3&&clock>(a.brakeNotice||0)){
+ if(a===player&&clock>(a.brakeNotice||0)){
   a.brakeNotice=clock+2
   notify('Auto brake   •   Pedestrian ahead',1.4)
   tone(490,.13)
@@ -1646,7 +1710,7 @@ function occupied(x,z){
   const dx=x-a.x,dz=z-a.z
   if(a.alt>2.2||abs(dx)>5||abs(dz)>5)continue
   const c=cos(a.h),s=sin(a.h)
-  if(abs(dx*c+dz*s)<a.spec.width+.45&&abs(dx*s-dz*c)<a.spec.length+.45)return true
+  if(abs(dx*c+dz*s)<a.spec.width+.33&&abs(dx*s-dz*c)<a.spec.length+.38)return true
  }
  return false
 }
@@ -1685,7 +1749,7 @@ function drive(a,dt){
  a.acc=(a.v-prev)/dt
  if(isPlayer)a.fuel=max(0,a.fuel-(velocity*.024+abs(gas)*.09)*dt)
  a.x+=(sin(a.h)*a.v+cos(a.h)*a.slide)*dt;a.z+=(-cos(a.h)*a.v+sin(a.h)*a.slide)*dt
- softEdge(a,dt);guardCrossing(a,x0,z0,h0);contacts(a)
+ softEdge(a,dt);guardCrossing(a,x0,z0,h0);contacts(a,x0,z0)
  if(!isPlayer&&abs(a.v)+abs(a.slide)+abs(a.turn)<.04)a.rolling=false
 }
 function walk(dt){
@@ -1733,11 +1797,12 @@ function animateHuman(g,t,k){
 // Reserve a clear landing spot beside the projected path, including reverse and skids.
 function sidestep(p,dt,d){
  const g=p.g
- if(!p.jump){
-  if(d>100||clock<p.scan)return false
+ if(!p.jump||p.evade){
+  if(!p.evade&&(d>100||clock<p.scan))return false
   p.scan=clock+.05
-  let best=.86,threat
-  for(const a of cars){
+  let threat=p.evade,best=threat?.32:.86
+  p.evade=null
+  if(!threat)for(const a of cars){
    if(a.flight&&a.alt>2||abs(a.x-p.x)>95||abs(a.z-p.z)>95)continue
    const s=sin(a.h),c=cos(a.h),vx=s*a.v+c*a.slide,vz=-c*a.v+s*a.slide
    const v=hypot(vx,vz)
@@ -1749,16 +1814,17 @@ function sidestep(p,dt,d){
   }
   if(!threat)return false
   const {a,v,side,x,z}=threat
-  let score=-Infinity
+  let score=-Infinity,chosen
   for(const i of [1,-1])for(const step of [0,1.2,-1.2,2.4,-2.4]){
    const offset=i*(a.spec.width+1.18)-side
    const X=p.x+x*offset+z*step,Z=p.z+z*offset-x*step
    if(occupied(X,Z)||colliders.some(b=>!b.down&&pushBox(X,Z,.38,b)))continue
    const value=-abs(offset)-abs(step)-(cars.some(b=>b!==a&&!b.flight&&hypot(b.x-X,b.z-Z)<2.7)?9:0)
    if(value>score){
-    score=value;p.jump={origin:{x:p.x,z:p.z},x:X-p.x,z:Z-p.z,t:0,duration:clamp(best*.83,.08,.4),height:v<4?.17:.59,a}
+    score=value;chosen={origin:{x:p.x,z:p.z},x:X-p.x,z:Z-p.z,t:0,duration:clamp(best*.83,.08,.4),height:v<4?.17:.59,a}
    }
   }
+  if(chosen)p.jump=chosen
   if(!p.jump)return false
   p.alert=clock+1.7
  }
@@ -1766,7 +1832,7 @@ function sidestep(p,dt,d){
  j.t+=dt
  let k=min(1,j.t/j.duration),back=0
  if(j.t>j.duration+.7){
-  const blocked=occupied(j.origin.x,j.origin.z)
+  const blocked=occupied(j.origin.x,j.origin.z)||distance(j.a,j.origin)<j.a.spec.length+.85
   if(!blocked)j.back=(j.back||0)+dt
   back=min(1,(j.back||0)/.62)
  }
@@ -2002,7 +2068,7 @@ function ai(a,dt){
  a.slide*=Math.exp(-dt*(6-4*dirt))
  a.x+=dt*(a.v*sin(a.h)+a.slide*cos(a.h));a.z+=dt*(-a.v*cos(a.h)+a.slide*sin(a.h))
  softEdge(a,dt)
- if(dist<105||cop){guardCrossing(a,x0,z0,h0);contacts(a)}
+ if(dist<105||cop){guardCrossing(a,x0,z0,h0);contacts(a,x0,z0)}
 }
 function populate(){
  for(let i=0;i<23;i++){
