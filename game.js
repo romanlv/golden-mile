@@ -1664,14 +1664,14 @@ function startFlight(){
 }
 $('fly').onclick=startFlight
 
-// Sweep the whole car between physics steps. A jump clears the car only
-// once the pedestrian has actually moved out of its path.
-function guardCrossing(a,x,z,h){
+// Sweep the vehicle footprint so fast passes cannot skip a walker. A late
+// reaction redirects the walker out of the lane without changing the car.
+function clearWalkers(a,x,z){
  if(a.alt>2.2)return
- const dx=a.x-x,dz=a.z-z,c=cos(a.h),s=sin(a.h)
+ const dx=a.x-x,dz=a.z-z,c=cos(a.h),s=sin(a.h),travel=hypot(dx,dz)
+ if(travel<1e-8)return
  const side=dx*c+dz*s,along=dx*s-dz*c
  const w=a.spec.width+.33,l=a.spec.length+.38
- let limit=1,person
  for(const p of people){
   const X=p.x-x,Z=p.z-z
   if(abs(X)>abs(dx)+5||abs(Z)>abs(dz)+5)continue
@@ -1680,30 +1680,37 @@ function guardCrossing(a,x,z,h){
   const left=(u-w)/(side||1e-10),right=(u+w)/(side||1e-10)
   const rear=(v-l)/(along||1e-10),front=(v+l)/(along||1e-10)
   const enter=max(0,min(left,right),min(rear,front))
-  if(enter>=limit||enter>min(max(left,right),max(rear,front)))continue
-  // Allow backing away when a pedestrian is already beside the bumper.
-  if(!enter&&abs(u)<=w&&abs(v)<=l&&
-    (w-abs(u)<l-abs(v)?u*side<=1e-7:v*along<=1e-7))continue
-  limit=enter;person=p
- }
- if(limit>=1)return
- // Keep the approach direction after braking, so the walker still knows
- // which way to move even if the car is now stationary.
- const travel=hypot(dx,dz)
- if(travel<1e-8)return
- person.scan=0;person.alert=clock+1.7
- if(!person.jump||person.jump.t>person.jump.duration+.1){
+  if(enter>1||enter>min(max(left,right),max(rear,front)))continue
   const ex=-dz/travel,ez=dx/travel
-  person.evade={a,x:ex,z:ez,side:(person.x-x)*ex+(person.z-z)*ez,v:hypot(a.v,a.slide)}
+  const across=X*ex+Z*ez
+  const extent=w*abs(along/travel)+l*abs(side/travel)
+  const force=clamp(hypot(a.v,a.slide)/18,0,1)
+  // Prefer the nearer shoulder. Try the opposite side and extra space
+  // along the curb if a wall, another walker or a parked car blocks it.
+  let best=Infinity,landing
+  for(const gap of [.34+.83*force,.1,1.9,3.1])for(const sign of [1,-1]){
+   const offset=sign*(extent+gap)-across
+   for(const step of [.56*force,0,-.8,1.2,-2,2.4]){
+    const cost=abs(offset)+abs(step-.56*force)+abs(gap-.34-.83*force)*2
+    if(cost>=best)continue
+    const X=p.x+offset*ex+step*ez,Z=p.z+offset*ez-step*ex
+    if(occupied(X,Z)||colliders.some(b=>!b.down&&pushBox(X,Z,.35,b)))continue
+    if(people.some(q=>q!==p&&abs(q.x-X)<.64&&abs(q.z-Z)<.64))continue
+    best=cost;landing={x:X,z:Z,sign}
+   }
+  }
+  if(!landing)continue
+  const origin=p.jump?.origin||{x:p.x,z:p.z}
+  const j=p.jump={a,origin,x:landing.x-origin.x,z:landing.z-origin.z,
+   t:0,duration:.22+.16*force,height:.018+.17*force,recoil:landing.sign*(.13+.23*force)}
+  // Clear the bodywork now, then carry the remaining momentum into a
+  // short balancing step. Keep the mesh and simulation position together.
+  const fraction=clamp((extent+.04-landing.sign*across)/max(.01,abs(landing.x*ex+landing.z*ez-p.x*ex-p.z*ez)),0,1)
+  const sx=mix(p.x,landing.x,fraction),sz=mix(p.z,landing.z,fraction)
+  j.start=occupied(sx,sz)||colliders.some(b=>!b.down&&pushBox(sx,sz,.33,b))?landing:{x:sx,z:sz}
+  p.x=j.start.x;p.z=j.start.z;p.alert=clock+1.7
+  p.g.position.set(p.x,.12,p.z)
  }
- const t=max(0,limit-.04/max(.001,hypot(dx,dz)))
- a.x=x+dx*t;a.z=z+dz*t;a.h=h
- if(a===player&&clock>(a.brakeNotice||0)){
-  a.brakeNotice=clock+2
-  notify('Auto brake   •   Pedestrian ahead',1.4)
-  tone(490,.13)
- }
- a.v=a.slide=a.turn=0;a.acc=-18
 }
 function occupied(x,z){
  for(const a of cars){
@@ -1715,8 +1722,8 @@ function occupied(x,z){
  return false
 }
 function drive(a,dt){
- const x0=a.x,z0=a.z,h0=a.h
- if(a.flight){fly(a,dt);guardCrossing(a,x0,z0,h0);return}
+ const x0=a.x,z0=a.z
+ if(a.flight){fly(a,dt);clearWalkers(a,x0,z0);return}
  const {power,speed,grip}=a.spec,isPlayer=a===player,drift=isPlayer&&keys.Space
  let gas=held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),steer=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
  let velocity=abs(a.v),braking=gas*a.v<-.25
@@ -1749,7 +1756,7 @@ function drive(a,dt){
  a.acc=(a.v-prev)/dt
  if(isPlayer)a.fuel=max(0,a.fuel-(velocity*.024+abs(gas)*.09)*dt)
  a.x+=(sin(a.h)*a.v+cos(a.h)*a.slide)*dt;a.z+=(-cos(a.h)*a.v+sin(a.h)*a.slide)*dt
- softEdge(a,dt);guardCrossing(a,x0,z0,h0);contacts(a,x0,z0)
+ softEdge(a,dt);clearWalkers(a,x0,z0);contacts(a,x0,z0)
  if(!isPlayer&&abs(a.v)+abs(a.slide)+abs(a.turn)<.04)a.rolling=false
 }
 function walk(dt){
@@ -1797,31 +1804,32 @@ function animateHuman(g,t,k){
 // Reserve a clear landing spot beside the projected path, including reverse and skids.
 function sidestep(p,dt,d){
  const g=p.g
- if(!p.jump||p.evade){
-  if(!p.evade&&(d>100||clock<p.scan))return false
+ if(!p.jump){
+  if(d>100||clock<p.scan)return false
   p.scan=clock+.05
-  let threat=p.evade,best=threat?.32:.86
-  p.evade=null
-  if(!threat)for(const a of cars){
+  let threat,best=.86
+  for(const a of cars){
    if(a.flight&&a.alt>2||abs(a.x-p.x)>95||abs(a.z-p.z)>95)continue
    const s=sin(a.h),c=cos(a.h),vx=s*a.v+c*a.slide,vz=-c*a.v+s*a.slide
    const v=hypot(vx,vz)
    if(v<.25)continue
    const dx=p.x-a.x,dz=p.z-a.z,front=(dx*vx+dz*vz)/v,side=(dz*vx-dx*vz)/v
-   const time=(front-a.spec.length-.65)/v
-   if(front<0||abs(side)>a.spec.width+.67||time>best)continue
-   threat={a,v,side,x:-vz/v,z:vx/v};best=time
+   const reach=(a.spec.length*abs(a.v)+a.spec.width*abs(a.slide))/v
+   const time=(front-reach-.65)/v
+   const span=(a.spec.width*abs(a.v)+a.spec.length*abs(a.slide))/v
+   if(front<0||abs(side)>span+.67||time>best)continue
+   threat={a,v,side,span,x:-vz/v,z:vx/v};best=time
   }
   if(!threat)return false
-  const {a,v,side,x,z}=threat
+  const {a,v,side,span,x,z}=threat
   let score=-Infinity,chosen
   for(const i of [1,-1])for(const step of [0,1.2,-1.2,2.4,-2.4]){
-   const offset=i*(a.spec.width+1.18)-side
+   const offset=i*(span+1.18)-side
    const X=p.x+x*offset+z*step,Z=p.z+z*offset-x*step
    if(occupied(X,Z)||colliders.some(b=>!b.down&&pushBox(X,Z,.38,b)))continue
    const value=-abs(offset)-abs(step)-(cars.some(b=>b!==a&&!b.flight&&hypot(b.x-X,b.z-Z)<2.7)?9:0)
    if(value>score){
-    score=value;chosen={origin:{x:p.x,z:p.z},x:X-p.x,z:Z-p.z,t:0,duration:clamp(best*.83,.08,.4),height:v<4?.17:.59,a}
+    score=value;chosen={origin:{x:p.x,z:p.z},x:X-p.x,z:Z-p.z,t:0,duration:clamp(best*.83,.08,.4),height:.035+.24*clamp((v-2)/13,0,1),a}
    }
   }
   if(chosen)p.jump=chosen
@@ -1838,20 +1846,34 @@ function sidestep(p,dt,d){
  }
  const u=k*(2-k)*(1-back)
  g.visible=d<80
- const X=j.origin.x+j.x*u,Z=j.origin.z+j.z*u
+ const start=j.start||j.origin
+ const X=j.origin.x+j.x*u+(start.x-j.origin.x)*(1-k)**2
+ const Z=j.origin.z+j.z*u+(start.z-j.origin.z)*(1-k)**2
  if(!occupied(X,Z)){p.x=X;p.z=Z}
  else if(back>0){j.back=max(0,j.back-dt);back=0}
  g.position.set(p.x,.12+4*k*(1-k)*j.height,p.z)
  const face=-atan2(j.a.x-g.position.x,g.position.z-j.a.z)
  g.rotation.y+=angle(face-g.rotation.y)*min(1,dt*13)
- animateHuman(g,j.t*15,k<1||back>0?1:0)
+ const weight=clamp(j.height/.19,.15,1)
+ const landing=clamp((j.t-j.duration)/.26,0,1)
+ const settle=sin(PI*landing)
+ animateHuman(g,j.t*15,back>0?.73:k<1?.45+.55*weight:0)
+ // Knees flex briefly as the trailing foot takes the weight.
+ g.userData.torso.position.y-=.073*settle*weight
  const {arms,knees,torso}=g.userData
  const startle=max(0,1-max(0,j.t-j.duration)*1.6)
+ const recoil=j.recoil||0
+ torso.rotation.z=recoil*sin(PI*min(1,k*1.35))*startle
+ if(recoil){
+  const lead=recoil>0?1:0
+  g.userData.legs[lead].rotation.z=recoil*1.5*sin(PI*k)
+  g.userData.legs[1-lead].rotation.z=0
+ }else for(const leg of g.userData.legs)leg.rotation.z=0
  for(let i=0;i<2;i++){
-  arms[i].rotation.z=(i?1:-1)*(.112+1.93*startle)
-  knees[i].rotation.x-=sin(PI*k)*.91
+  arms[i].rotation.z=(i?1:-1)*(.112+(.38+.87*weight)*startle)
+  knees[i].rotation.x-=(sin(PI*k)*.62+.49*settle)*weight
  }
- torso.rotation.x=.28*sin(PI*k)
+ torso.rotation.x=(.2*sin(PI*k)+.16*settle)*weight
  if(back>=1)p.jump=null
  return true
 }
@@ -2015,7 +2037,7 @@ function trafficFlow(a,dt,goal,aim){
  return {goal,aim,rearClear}
 }
 function ai(a,dt){
- const x0=a.x,z0=a.z,h0=a.h
+ const x0=a.x,z0=a.z
  let cop=a.mode==='cop',dist=distance(a,player)
  if(!a.dest||distance(a,a.dest)<(cop?6.5:4.3))nextNode(a,cop)
  if(!cop&&!a.pass){
@@ -2068,7 +2090,7 @@ function ai(a,dt){
  a.slide*=Math.exp(-dt*(6-4*dirt))
  a.x+=dt*(a.v*sin(a.h)+a.slide*cos(a.h));a.z+=dt*(-a.v*cos(a.h)+a.slide*sin(a.h))
  softEdge(a,dt)
- if(dist<105||cop){guardCrossing(a,x0,z0,h0);contacts(a,x0,z0)}
+ if(dist<105||cop){clearWalkers(a,x0,z0);contacts(a,x0,z0)}
 }
 function populate(){
  for(let i=0;i<23;i++){

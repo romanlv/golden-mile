@@ -278,43 +278,46 @@ for(let i=0;i<1600;i++){
 const longestStop=max(...origins.map(o=>o.max)),shortestTrip=min(...origins.map(o=>o.travel))
 console.log('64s traffic',fleet.length,'longest stop',longestStop,'shortest trip',shortestTrip)
 assert(longestStop<22&&shortestTrip>80)
-// A person with no time to dodge must stop the car, even when both
-// endpoints of the step are outside the pedestrian's collision volume.
-Object.assign(walker,{x:east-46,z:500,jump:null,scan:Infinity})
-for(const [v,slide,dx,dz,dt] of [[1000/3.6,0,0,5,.04],[-12,0,0,-3,.09],[0,36,-2,0,.06]]){
- stage(player,walker.x+dx,walker.z+dz)
+// Late contact redirects walkers while preserving normal vehicle physics.
+const laneX=east-46
+for(const [v,slide,dx,dz,dt] of [[1000/3.6,0,0,5,.04],[-12,0,0,-3,.09],[0,36,-2,0,.06],[2,0,0,player.spec.length+.39,.02]]){
+ Object.assign(walker,{x:laneX,z:500,jump:null,scan:Infinity})
+ stage(player,laneX+dx,500+dz)
  player.v=v;player.slide=slide
  drive(player,dt)
- assert.equal(player.v,0)
- assert.equal(player.slide,0)
- assert(dx?player.x<walker.x-player.spec.width:Math.sign(dz)*(player.z-walker.z)>player.spec.length)
- assert(!occupied(walker.x,walker.z))
+ assert(walker.jump?.recoil&&!occupied(walker.x,walker.z))
+ assert.equal(walker.g.position.x,walker.x)
+ assert.equal(walker.g.position.z,walker.z)
+ assert(v?player.v*v>0:player.slide*slide>0)
+ const motion=[player.x,player.z,player.v,player.slide,player.h,player.turn]
+ walker.x=laneX+10
+ stage(player,laneX+dx,500+dz)
+ player.v=v;player.slide=slide
+ drive(player,dt)
+ assert.deepEqual([player.x,player.z,player.v,player.slide,player.h,player.turn],motion)
 }
-stage(player,walker.x,walker.z+player.spec.length+.39)
-player.v=8;drive(player,.01)
-assert.equal(player.v,0)
-player.v=-5;drive(player,.01)
-assert(player.v<0)
-// Close alongside a walker is safe. A direct emergency stop must release
-// without requiring the player to reverse or let go of the accelerator.
-stage(player,walker.x+player.spec.width+.36,walker.z+4)
+stage(player,laneX,504)
 player.v=24
+Object.assign(walker,{x:laneX+player.spec.width+.36,z:500,jump:null})
 for(let i=0;i<40;i++)drive(player,.01)
-assert(player.v>20&&player.z<walker.z-4)
-stage(player,walker.x,walker.z+player.spec.length+.4)
-Object.assign(walker,{jump:null,evade:null,scan:Infinity,cross:true,wait:true})
-player.v=12
+assert(player.v>20&&player.z<496&&!walker.jump)
+const crowd=people.slice(0,3)
+for(const [i,p] of crowd.entries())Object.assign(p,{x:laneX+(i-1)*.7,z:500,jump:null,scan:Infinity,cross:true,wait:true})
+stage(player,laneX,500+player.spec.length+.39)
+player.v=12;keys.KeyW=true
 drive(player,.01)
-assert.equal(player.v,0)
-const crossingZ=walker.z
-keys.KeyW=true
-for(let i=0;i<90;i++){
- clock+=.01;pedestrian(walker,.01);drive(player,.01)
- assert(!occupied(walker.x,walker.z),'car overlaps pedestrian')
+assert(crowd.every(p=>p.jump?.recoil))
+for(let i=0;i<75;i++){
+ clock+=.01
+ for(const p of crowd)pedestrian(p,.01)
+ drive(player,.01)
+ assert(player.v>11&&crowd.every(p=>!occupied(p.x,p.z)))
 }
 keys.KeyW=false
-assert(player.z<crossingZ-player.spec.length&&player.v>5)
-console.log('Emergency braking, clearance and automatic restart passed')
+assert(player.z<497)
+for(let i=0;i<130;i++)for(const p of crowd)if(p.jump)pedestrian(p,.01)
+assert(crowd.every(p=>!p.jump&&p.z===500))
+console.log('Pedestrian deflection, uninterrupted movement and recovery passed')
 const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55}
 for(const [kind,count] of Object.entries(counts)){
  const posts=poles.filter(p=>p.kind===kind)
