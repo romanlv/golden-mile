@@ -253,6 +253,8 @@ const walker=people[0]
 Object.assign(walker,{x:922,z:-313,jump:null,scan:0,cross:false})
 for(let i=0;i<36;i++){clock+=.02;player.z-=.36;pedestrian(walker,.02)}
 assert(walker.jump&&abs(walker.g.position.x-player.x)>player.spec.width)
+assert.equal(walker.g.position.x,walker.x)
+assert.equal(walker.g.position.z,walker.z)
 stage(player,922,-307)
 Object.assign(walker,{x:922,z:-313,jump:null,cross:true,wait:false,target:931})
 const beforeThanks=money
@@ -276,6 +278,24 @@ for(let i=0;i<1600;i++){
 const longestStop=max(...origins.map(o=>o.max)),shortestTrip=min(...origins.map(o=>o.travel))
 console.log('64s traffic',fleet.length,'longest stop',longestStop,'shortest trip',shortestTrip)
 assert(longestStop<22&&shortestTrip>80)
+// A person with no time to dodge must stop the car, even when both
+// endpoints of the step are outside the pedestrian's collision volume.
+Object.assign(walker,{x:east-46,z:500,jump:null,scan:Infinity})
+for(const [v,slide,dx,dz,dt] of [[1000/3.6,0,0,5,.04],[-12,0,0,-3,.09],[0,22,-2,0,.06]]){
+ stage(player,walker.x+dx,walker.z+dz)
+ player.v=v;player.slide=slide
+ drive(player,dt)
+ assert.equal(player.v,0)
+ assert.equal(player.slide,0)
+ assert(dx?player.x<walker.x-player.spec.width:Math.sign(dz)*(player.z-walker.z)>player.spec.length)
+ assert(!occupied(walker.x,walker.z))
+}
+stage(player,walker.x,walker.z+player.spec.length+.53)
+player.v=8;drive(player,.01)
+assert.equal(player.v,0)
+player.v=-5;drive(player,.01)
+assert(player.v<0)
+console.log('Emergency braking and reverse clearance passed')
 console.log('All game checks passed')
 JS
 "$builder" "$tmp/gmtest.js" --bundle --platform=node --outfile="$tmp/gmtest.cjs"
