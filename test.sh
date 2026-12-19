@@ -36,7 +36,8 @@ foot.x=14;interact();assert.equal(mode,'vault')
 for(let d of vault.seq)vaultKey(dirs[d])
 assert(vault.choice);vaultKey('KeyE');assert.equal(loot,700);assert.equal(heat,2)
 for(let a of cars.filter(a=>a.mode==='cop')){a.x=460;a.z=0}
-chase(7);assert.equal(money,950)
+chase(.2);assert(seenNow&&hidden===0)
+foot.x=-9;chase(7);assert.equal(money,950);assert.equal(sites[0].reserve,500)
 foot.x=14;foot.z=-136;interact();assert.equal(mode,'shop');shopIndex=6;buy();assert.equal(money,450);assert.equal(JSON.parse(localStorage['port-sol-1']).owned[6],0)
 clock+=1;let aa=player;aa.v=33;bump(aa,0,1,.2,aa.spec.length-aa.spec.width);assert(aa.damage>40)
 let maxD=0;aa.body.traverse(o=>{if(!o.userData.original)return;const orig=o.userData.original.attributes.position.array;o.geometry.attributes.position.array.forEach((p,i)=>{assert(Number.isFinite(p));maxD=Math.max(maxD,Math.abs(orig[i]-p))})})
@@ -55,6 +56,13 @@ assert.equal(heat,3);assert.equal(loot,1200)
 const patrol=cars.find(a=>a.mode==='cop')
 patrol.x=player.x;patrol.z=player.z;player.v=0
 const cash=money;chase(3.1);assert.equal(loot,0);assert.equal(money,cash-25)
+assert.equal(mode,'prison');assert.equal(player,foot);assert.equal(sentence.charge,'Bank robbery')
+assert.equal(sentence.seconds,15);assert.equal(sentence.bag,1200)
+for(let key of ['KeyR','Escape','KeyF','KeyV','KeyJ','KeyU','KeyP'])command(key)
+assert.equal(mode,'prison')
+serveTime(14.9);assert(sentence);serveTime(.2)
+assert(!sentence&&!heat&&player===aa&&distance(player,prison)<10)
+console.log('Robbery sentence and vehicle release passed')
 let crossings=0
 for(let i=0;i<1350;i++){
  clock+=.02
@@ -81,6 +89,10 @@ chase(6.1);assert.equal(money,balance+300);assert(!heat&&!challenge)
 assert(cars.some(c=>c.mode==='patrol'))
 assert.equal(first.id,8)
 assert.equal(showroom.length,15)
+assert.deepEqual(models.map(m=>m.name.split(' ')[0]),[
+ 'MINI','Toyota','Jeep','Volkswagen','Chevrolet','Audi','Rimac','Dodge',
+ 'Lamborghini','Ferrari','Ford','Ford','McLaren','BMW','Tesla','Pagani'
+])
 assert(!showroom.includes(7))
 for(let id of [8,9,10,11,12,13,14,15]){
  let a=cars.find(c=>c.id===id)
@@ -318,7 +330,7 @@ assert(player.z<497)
 for(let i=0;i<130;i++)for(const p of crowd)if(p.jump)pedestrian(p,.01)
 assert(crowd.every(p=>!p.jump&&p.z===500))
 console.log('Pedestrian deflection, uninterrupted movement and recovery passed')
-const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55}
+const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55,palm:palms.length,pine:pines.length,evergreen:evergreens.length}
 for(const [kind,count] of Object.entries(counts)){
  const posts=poles.filter(p=>p.kind===kind)
  assert.equal(posts.length,count)
@@ -348,11 +360,314 @@ for(const [kind,count] of Object.entries(counts)){
  }
  if(p.pool){pools.getMatrixAt(p.index,matrix);assert.equal(matrix.determinant(),0)}
  for(let n=0;n<180;n++)updatePoles(.02)
+ if(p.tree){
+  const tree=falling.find(f=>f.p===p)
+  assert(tree.landed&&tree.g.scale.equals(p.scale))
+  assert(V(0,1,0).applyQuaternion(tree.g.quaternion).z<-.95)
+ }
  stage(player,p.x,p.z+4)
  player.v=20
  for(let n=0;n<39;n++)drive(player,.01)
  assert(player.v>16&&player.damage===0&&player.z<p.z-2,kind+' fallen post clearance')
+ if(p.tree){
+  for(let n=0;n<650;n++)updatePoles(.05)
+  assert(p.down,kind+' stays down nearby')
+  stage(player,p.x+110,p.z)
+  updatePoles(.02)
+  assert(!p.down&&falling.every(f=>f.p!==p))
+  p.batches[0].batch.getMatrixAt(p.index,matrix)
+  assert(matrix.determinant()>0)
+  stage(player,p.x,p.z+player.spec.length+p.d+.01)
+  player.v=30/3.6
+  drive(player,.02)
+  assert(p.down,kind+' 30 km/h knockdown')
+ }
  console.log(kind,count,'impacts and clearances passed')
+}
+// Glass can break, but the reinforced slab must stop both hits.
+const lobby=colliders.find(b=>b.walls&&b.x===29&&b.z===-26)
+const frontPane=lobby.walls.find(p=>!p.alongX&&p.x<lobby.x&&p.z>lobby.z)
+const startX=lobby.x-lobby.w-player.spec.length+.1
+stage(player,startX,frontPane.z)
+Object.assign(player,{h:PI/2,v:89/3.6})
+clock++
+contacts(player)
+assert(!frontPane.down&&player.x<startX)
+assert(pushBox(frontPane.x,frontPane.z,.35,lobby))
+stage(player,startX,frontPane.z)
+Object.assign(player,{h:PI/2,v:27})
+for(let i=0;i<125;i++){clock+=.01;drive(player,.01);debris(.01)}
+assert(player.x+player.spec.length<=lobby.x-lobby.foundation.w+.001&&player.v<=0)
+assert(frontPane.down&&pushBox(frontPane.x,frontPane.z,.35,lobby))
+assert.equal(lobby.walls.filter(p=>p.down).length,1)
+stage(player,startX,frontPane.z)
+Object.assign(player,{h:PI/2,v:18})
+drive(player,.01)
+assert(player.x+player.spec.length<=lobby.x-lobby.foundation.w+.001&&player.v<=0)
+const paneMatrix=new T.Matrix4()
+glazing.getMatrixAt(frontPane.index,paneMatrix)
+assert.equal(paneMatrix.determinant(),0)
+assert(fragments.some(f=>f.o.geometry===splinter))
+for(let i=0;i<210;i++)debris(.02)
+assert(!fragments.some(f=>f.o.geometry===splinter))
+console.log('Glass breakage, repeat foundation impacts and shard cleanup passed')
+clearPatrol();race=null;money=250
+stage(player,15,46)
+interact();assert.equal(mode,'supply')
+command('ArrowUp');command('Enter')
+assert(gear.turbo&&money===50)
+command('Enter');assert.equal(money,50)
+command('ArrowUp');command('Enter')
+assert(!gear.brakes&&money===50)
+command('Escape');assert.equal(mode,'')
+command('KeyU');assert.equal(mode,'supply')
+command('ArrowDown');command('ArrowDown');command('Enter')
+assert(gear.shoes&&money===10)
+const receipt=JSON.parse(localStorage['port-sol-1'])
+assert.deepEqual(receipt.gear,{turbo:true,shoes:true})
+assert.equal(receipt.money,10);assert.deepEqual(receipt.owned,owned)
+command('KeyU');assert.equal(mode,'')
+player=foot;Object.assign(foot,{x:0,z:0,v:0,h:0,y:0,strafe:0})
+keys.KeyW=keys.ShiftLeft=true
+for(let i=0;i<80;i++)walk(.01)
+assert.equal(foot.v,45)
+console.log('Store purchases, balance, ownership and sprint upgrade passed')
+player=aa;stage(player,2,23)
+Object.assign(closestOfficer(),{x:2,z:18})
+amnesty=0;reportDamage(player)
+assert.equal(heat,1);assert.equal(offense,'Property damage')
+switchCar();assert.equal(player,foot)
+Object.assign(closestOfficer(true),{x:foot.x,z:foot.z-4})
+chase(3.1)
+assert.equal(sentence.seconds,5);assert.equal(sentence.fine,10);assert.equal(money,0)
+frame(lastFrame+3000);assert.equal(sentence.seconds,2)
+frame(lastFrame+2100)
+assert(!sentence&&mode===''&&player===foot&&avatar.visible)
+assert(distance(player,prison)<7&&!colliders.some(b=>!b.down&&pushBox(player.x,player.z,.35,b)))
+console.log('Witnessed damage, countdown and release on foot passed')
+money=500;command('KeyO');assert.equal(mode,'shop')
+shopIndex=0;tint=2;shop();command('Enter')
+const personal=player
+assert.equal(owned[0],2);assert.equal(money,465)
+command('KeyI')
+assert(player===foot&&inGarage(foot.x,foot.z)&&closestCar()===personal)
+assert.equal(distance(personal,bays[0]),0)
+command('KeyF');assert.equal(player,personal)
+command('KeyY');command('KeyF');command('KeyE')
+assert.equal(mode,'home');assert.equal(avatar.parent,room)
+keys.KeyW=true;indoorFrame(.05);assert(avatar.position.z<3)
+command('KeyR');assert.equal(solar,.38)
+command('KeyE');assert.equal(avatar.parent,scene)
+assert.equal(people.filter(p=>p.house).length,15)
+owned[9]=3;restoreGarage();restoreGarage()
+assert.equal(cars.filter(c=>c.owned===9).length,1)
+assert.equal(distance(cars.find(c=>c.owned===9),bays[showroom.indexOf(9)]),0)
+console.log('Garage parking, dealership, home and saved collection passed')
+const targetTree=poles.find(p=>p.tree&&!p.down)
+Object.assign(foot,{x:targetTree.x,z:targetTree.z+1.1,h:0})
+command('KeyU');gearIndex=stock.findIndex(i=>i.id==='pick');command('Enter');command('Escape')
+const earnings=money
+for(let j=0;j<3;j++){
+ command('KeyX')
+ for(let n=0;n<65;n++)updatePick(.01)
+ assert.equal(!!targetTree.down,j===2)
+}
+assert.equal(money,earnings+15)
+clearPatrol();bank(banks[1])
+for(let i=0;i<3;i++)vaultKey(dirs[(vault.seq[0]+1)%4])
+assert(!vault&&heat===3&&loot===0&&banks[1].cool>clock)
+console.log('Pickaxe, timber earnings and three-strike bank lockout passed')
+clearPatrol()
+command('Tab');assert.equal(mode,'inventory')
+command('ArrowUp');command('Enter');assert.equal(equipped,null)
+assert.equal(JSON.parse(localStorage['port-sol-1']).equipped,null)
+command('ArrowDown');command('Enter');command('Tab')
+assert.equal(equipped,'pick');assert.equal(mode,'')
+Object.assign(foot,{x:home.x,z:home.z})
+updateDoors(1);assert.equal(houses[0].open,1)
+Object.assign(foot,{x:gate.x,z:gate.z-5})
+updateDoors(1.2);assert(gate.down&&houses[0].open===0)
+Object.assign(foot,{x:15,z:-26})
+updateDoors(1.2)
+assert(!gate.down&&entrances.some(e=>e.open===1))
+assert(pushBox(gate.x,gate.z,.35,gate))
+console.log('Inventory equipment and automatic doors passed')
+command('KeyZ');assert(player===foot&&onPitch(foot))
+assert(distance(foot,ball)<1.65)
+for(let i=0;i<2;i++){
+ foot.z=center.z+(i?-1:1);foot.h=i?PI:0
+ command('KeyE')
+ for(let j=0;j<150;j++){clock+=.01;playBall(.01)}
+ assert(keepers[i].ready>clock&&keepers[i].model.visible)
+ assert.equal(goals[i],0)
+ assert(i?ballVelocity.z<0:ballVelocity.z>0)
+ resetBall()
+ foot.h=i?PI-.12:.12
+ command('KeyE')
+ for(let j=0;j<180;j++){clock+=.01;playBall(.01)}
+ assert.equal(goals[i],1)
+ clock+=2.1;playBall(.01);assert.equal(distance(ball,center),0)
+}
+ball.x=center.x+19.8;ballVelocity.x=9;playBall(.01)
+assert(ballVelocity.x<0)
+console.log('Soccer goals, kickoffs and touchline rebound passed')
+money=3500;command('KeyU')
+assert.equal(stock.length,25)
+assert.equal(new Set(stock.map(i=>i.id)).size,stock.length)
+for(let n=1;n<categories.length;n++){
+ command('ArrowRight');assert.equal(category,n)
+ for(const i of catalog()){
+  assert(i.cat===n&&icons[i.id]&&stock[gearIndex]===i)
+  const before=money,price=gear[i.id]?0:i.price
+  command('Enter');assert.equal(money,before-price)
+  command('Enter')
+  if(isSupply(i)){
+   assert.equal(quantity(i.id),2);assert.equal(money,before-price*2)
+  }else{
+   assert(gear[i.id]);assert.equal(money,before-price)
+  }
+  command('ArrowDown')
+ }
+}
+assert.equal(equipped,'titanium')
+assert(stock.filter(i=>!isSupply(i)).every(i=>JSON.parse(localStorage['port-sol-1']).gear[i.id]))
+assert(supplies.every(i=>JSON.parse(localStorage['port-sol-1']).bag[i.id]===2))
+assert.equal(ballCover.material.color.getHex(),0xffba18)
+command('Escape')
+resetBall();Object.assign(foot,{x:center.x,z:center.z+2,h:0,y:0,vy:0})
+shoot();assert.equal(ballVelocity.z,-27.5)
+command('Space');walk(.05);command('Space');assert(foot.airJump&&foot.vy===8.35)
+walk(.05);const rising=foot.vy;command('Space');assert.equal(foot.vy,rising)
+const treeToCut=poles.find(p=>p.tree&&!p.down)
+Object.assign(foot,{x:treeToCut.x,z:treeToCut.z+1.2,h:0,y:0,vy:0})
+const cashBeforeCut=money
+swingPick();for(let i=0;i<61;i++)updatePick(.01)
+assert(treeToCut.down&&money===cashBeforeCut+25)
+player=personal
+stage(player,east-46,500)
+player.mode='player';keys.KeyW=keys.ShiftLeft=true
+for(let i=0;i<301;i++)drive(player,.01)
+assert.equal(nitro,0)
+keys.KeyW=keys.ShiftLeft=false
+for(let i=0;i<905;i++)drive(player,.01)
+assert.equal(nitro,3)
+repair(player);clock++
+crush(player,0,1,10)
+assert(abs(player.damage-8*(.68+.33)*.65)<.001)
+follow(.01);assert.equal(headlights.distance,70)
+console.log('Shop categories, receipts, soccer gear, air jump, tools and car upgrades passed')
+clearPatrol();player=foot
+const branch=banks[0]
+Object.assign(foot,{x:branch.x,z:branch.z,h:PI/2,y:0,v:0,strafe:0})
+branch.reserve=1200;branch.cool=0
+bank(branch)
+for(const dir of vault.seq)vaultKey(dirs[dir])
+assert(vault.choice)
+frame(lastFrame+6100)
+assert(!vault&&loot===0&&heat===3&&branch.reserve===1200)
+clearPatrol();branch.cool=0
+bank(branch)
+for(const dir of vault.seq)vaultKey(dirs[dir])
+vaultKey('KeyE')
+assert.equal(branch.reserve,500)
+for(let j=0;j<400&&!sentence;j++){clock+=.01;updateGuard(branch,.01)}
+assert(sentence&&sentence.charge==='Detained by bank security')
+assert.equal(loot,0);assert.equal(branch.reserve,1200)
+serveTime(11)
+for(let j=0;j<240;j++){clock+=.01;updateGuard(branch,.01)}
+assert(branch.guard.position.x>branch.x+5)
+console.log('Guard lockdown, interception, cash recovery and return passed')
+const lampTest=fixtures.find(f=>f.post?.kind==='streetlight'&&!f.post.down)
+Object.assign(foot,{x:lampTest.x,z:lampTest.z,y:0,h:0})
+solar=4.5;lighting();follow(.01);illuminate()
+assert(headlights.intensity>0&&headlights.target.position.z<foot.z)
+assert(localLights[0].intensity>0&&localLights[0].position.x===lampTest.x)
+lampTest.post.down=true;illuminate()
+assert(!localLights.some(l=>l.intensity&&l.position.x===lampTest.x&&l.position.z===lampTest.z))
+solar=1;lighting();follow(.01);illuminate()
+assert(headlights.intensity===0&&localLights.every(l=>!l.intensity))
+console.log('Automatic flashlight, streetlight knockdown and daylight shutoff passed')
+kickoff()
+const startRival=rival.position.clone(),vistaGoals=goals[1]
+for(let j=0;j<150;j++){clock+=.01;playBall(.01)}
+assert(rival.visible&&rival.position.equals(startRival))
+foot.x+=6
+for(let j=0;j<1200&&!restart&&!keepers[1].ready;j++){clock+=.01;playBall(.01)}
+assert(goals[1]===vistaGoals+1||keepers[1].ready>clock)
+resetBall();clock+=2.1
+rival.position.set(ball.x,.06,ball.z-.45)
+ballVelocity.set(0,0,-19);playBall(.01)
+assert(ballVelocity.z>0&&rivalTouch>clock)
+kickoff();clock+=2.1
+foot.x=center.x;foot.z=center.z+2.4
+rival.position.set(center.x,.06,center.z-.8)
+tackle()
+const firstSlide=slideEnd
+for(let j=0;j<18;j++){clock+=.01;walk(.01);playBall(.01)}
+assert(wonBall&&ballVelocity.z<0&&rivalReady>clock&&foot.g.position.y<0)
+clock+=.4;walk(.01);tackle()
+assert.equal(slideEnd,firstSlide)
+assert.equal(foot.g.position.y,0)
+clock+=1;ball.x+=6;tackle();playBall(.01)
+assert(tackling()&&!wonBall)
+console.log('Slide tackle, recovery, cooldown and miss passed')
+foot.z=center.z+45;playBall(.01)
+assert(!rival.visible&&!rivalShadow.visible&&keepers.every(k=>!k.model.visible&&!k.shadow.visible))
+console.log('Vista kickoff delay, attack, goal and defensive block passed')
+function useFromBag(id){
+ if(!mode)command('Tab')
+ assert.equal(mode,'inventory')
+ selection=inventoryItems().findIndex(i=>i.id===id)
+ assert(selection>=0)
+ command('Enter')
+}
+useFromBag('fuelCan');assert.equal(quantity('fuelCan'),2)
+command('Tab');player=personal;player.fuel=100
+useFromBag('fuelCan');assert.equal(quantity('fuelCan'),2)
+player.fuel=21;useFromBag('fuelCan')
+assert.equal(player.fuel,71);assert.equal(quantity('fuelCan'),1)
+player.damage=80;useFromBag('repairKit');assert.equal(player.damage,0)
+useFromBag('nitroShot');assert(runningEffect('nitroShot'))
+useFromBag('nitroShot');assert.equal(quantity('nitroShot'),1)
+command('Tab');player=foot
+for(let id of ['energy','moon','wax','flare','popper'])useFromBag(id)
+assert.equal(mode,'');updateFlare()
+assert(flareGlow.visible&&flareLight.intensity>0&&fragments.length>=54)
+assert(supplies.every(i=>JSON.parse(localStorage['port-sol-1']).bag[i.id]===1))
+clock+=61;updateFlare()
+assert(!flareGlow.visible&&supplies.every(i=>!runningEffect(i.id)))
+console.log('Supply stacks, invalid uses, timed effects and saved counts passed')
+{
+gear.titanium=true;equipped='titanium'
+function swingTest(key='KeyX'){
+ clock+=.7;command(key)
+ for(let n=0;n<65;n++)updatePick(.01)
+}
+const tower=colliders.find(b=>b.walls&&b.top>60&&b.walls.every(p=>!p.down))
+const windowPane=tower.walls.find(p=>p.z>tower.z&&p.alongX&&abs(p.x-tower.x)<3)
+const remaining=colliders.find(b=>b!==tower&&b.walls&&b.top>60)
+Object.assign(foot,{x:windowPane.x,z:windowPane.z+1,h:0,y:0})
+swingTest()
+assert(windowPane.down&&!tower.down&&Number.isFinite(foot.v))
+for(let i=0;i<4;i++)swingTest()
+assert(!tower.down&&pushBox(tower.x,tower.z,.35,tower))
+swingTest()
+assert(tower.down&&tower.walls.every(p=>p.down)&&!pushBox(tower.x,tower.z,.35,tower))
+const erased=p=>p.object?!p.object.visible:p.buffer.array.subarray(p.start*3,(p.start+p.count)*3).every(x=>!x)
+assert(tower.parts.length>5&&tower.parts.every(erased)&&remaining.parts.some(p=>!erased(p)))
+const post=poles.find(p=>!p.tree&&!p.down&&!onPitch(p))
+Object.assign(foot,{x:post.x,z:post.z+1,h:0});swingTest();swingTest();assert(post.down)
+Object.assign(foot,{x:gate.x,z:gate.z-1,h:PI});swingTest();swingTest();updateDoors(2)
+assert(gate.down&&!shutter.visible)
+const testCar=cars.find(a=>a.owned===9);repair(testCar)
+Object.assign(foot,{x:testCar.x-sin(testCar.h)*(testCar.spec.length+1),z:testCar.z+cos(testCar.h)*(testCar.spec.length+1),h:testCar.h})
+for(let i=0;i<3;i++)swingTest()
+assert(testCar.damage===100&&!accident)
+const goalPost=colliders.find(b=>b.w===.075&&b.z===center.z+28)
+Object.assign(foot,{x:goalPost.x,z:goalPost.z-1,h:PI})
+for(let i=0;i<3;i++)swingTest('KeyH')
+assert(goalPost.down&&goalPost.parts.every(erased))
+console.log('Pickaxe glass, demolition, street fixture, shutter, car and goalpost passed')
 }
 console.log('All game checks passed')
 JS

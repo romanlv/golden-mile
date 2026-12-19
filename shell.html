@@ -29,12 +29,83 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 #dispatch div{margin-top:8px;background:#ffffff44;height:4px}#dispatch i{display:block;height:100%;background:#ff4862}.searching #dispatch i{background:#59d7ff}
 
 .looks{display:grid;grid-template-columns:42% 1fr;align-items:center;gap:18px}.looks canvas{width:100%;border-radius:8px}.lookrow{padding:4px 6px;border-left:3px solid transparent}.chosen{background:#ffffff12;border-color:#ffbe3d}.lookrow small{color:#ffd680;font:700 10px system-ui;letter-spacing:.12em;text-transform:uppercase}.lookrow div{display:flex;align-items:center;justify-content:space-between}.lookrow button{padding:0 9px;background:#ffffff18;color:white;font-size:22px}.lookrow button:hover{background:#ffffff40}.lookrow i{display:inline-block;width:18px;height:21px;border:2px solid}
+.supply .eyebrow{color:#ff99c5}.supply .eyebrow b{margin-left:auto;color:#77ffd0;font-size:19px;letter-spacing:0}
+.supply p{margin:0 0 14px;color:#d4cfe0;font:14px/1.4 system-ui}
+.supply button{transform:none;text-transform:none;letter-spacing:0;background:#ffffff09;color:inherit;padding:10px 14px}
+.supply [data-gear]{display:flex;width:100%;align-items:center;justify-content:space-between;text-align:left;margin:4px 0;border-left:3px solid transparent}
+.supply small{display:block;font:13px/1.5 system-ui;opacity:.85}
+.supply [data-gear] b{font-size:17px;color:#ffd074;white-space:nowrap}
+.supply button:hover,.supply button:focus-visible{border-color:#ff99c5;background:#ffffff20}
+.supply button.picked{background:#ffbe3d;color:#221623}.supply .picked b{color:inherit}
+.supply [role=status]{color:#ffda93;font:600 14px system-ui;margin:16px 0}
+.supply [data-leave]{float:right;padding:4px 10px;font-size:13px}
+#custody{position:absolute;inset:0;text-align:center;background:linear-gradient(#0b0f1ccc,transparent 26%,transparent 65%,#0b0f1cf5);text-shadow:0 2px 6px #000;padding:5vh 0;font:700 16px system-ui}
+#custody .eyebrow{justify-content:center;color:#ffbe3d}
+#custody h2{font-size:min(6vh,48px)}
+#custody footer{justify-content:center;bottom:6vh;flex-direction:column;gap:8px;font-size:16px}
+#remaining{font-size:30px;color:#ffbe3d;font-variant-numeric:tabular-nums}
+.dealer .eyebrow em{margin-left:auto;font-size:18px;letter-spacing:0}
+.dealer canvas{width:100%;margin:10px 0;border-radius:6px}
+.choose,.paints{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.choose strong{font:bold italic 23px/1.1 system-ui;text-align:center}
+.choose button{font-size:26px;padding:1px 15px}
+.specs{text-align:center;font:600 14px system-ui;color:#ffd48b;margin:10px}
+.paints{justify-content:center;margin:18px auto}
+.paints button{padding:0;width:34px;height:27px;border:2px solid transparent}
+.dealer [data-exit]{margin-left:10px;background:#ffffff20;color:white}
+.dealer small{display:block;margin-top:14px}#poor{color:#ff9985}
+#inside{position:absolute;inset:4vh 0;text-align:center;pointer-events:none}
+#inside footer{bottom:0;justify-content:center}#homeTitle{font:800 20px system-ui;color:#ffcd72}
+.inventory h3{color:#ffcf76;font:800 12px system-ui;letter-spacing:.13em;text-transform:uppercase;margin:20px 0 8px}
+.inventory p{margin:10px 0}.upgrade,.ownedCar{padding:6px 0;border-bottom:1px solid #ffffff1a}
+.ownedCar i{display:inline-block;width:23px;height:12px;margin-right:12px;transform:skew(-12deg)}
+.inventoryKeys{margin-top:18px;position:sticky;bottom:0;background:#161322;padding:10px 0}
+#panel:has(.market){width:min(865px,95vw);padding:22px 27px 14px;background:linear-gradient(130deg,#211c30,#100f1d);border-top-color:#ffbc43}
+.market{font:600 14px system-ui}
+.market button{transform:none;letter-spacing:0;text-transform:none;padding:0;color:#eae6f3;background:transparent;font:inherit}
+.market button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.marketTitle,.market nav,.products button,.productArt{display:flex;align-items:center}
+.marketTitle h2{margin:0 auto 0 0;font-size:35px}
+.marketTitle strong{font-size:22px;color:#7df4cb}
+.marketTitle button{font-size:27px;line-height:1;margin-left:23px;color:#c6bdd7}
+.market nav{gap:20px;margin:14px 0;border-bottom:1px solid #ffffff23;overflow:auto}
+.market nav button{padding:8px 4px 11px;color:#bcb5cc;border-bottom:3px solid transparent;white-space:nowrap}
+.market nav button[aria-pressed=true]{color:#ffca69;border-color:currentColor}
+.market button:hover:not(:disabled){color:white;background-color:#ffffff17}
+.catalog{display:grid;grid-template-columns:1.15fr 1fr;gap:22px}
+.products{position:relative;height:clamp(315px,56vh,432px);overflow-y:auto;padding-right:6px;scrollbar-width:thin;scrollbar-color:#564d6c transparent}
+.products button{width:100%;gap:12px;text-align:left;min-height:48px;margin-bottom:5px;padding:7px 13px;background:#ffffff08;border-radius:5px;border:1px solid transparent}
+.products svg{width:23px;flex:none;color:#c4b7dc}
+.products b{margin-left:auto;font-variant-numeric:tabular-nums;color:#ffd182}
+.products [data-gear].chosenItem{background:#ffffff14;border-color:var(--accent);color:white}
+.chosenItem svg,.chosenItem b{color:var(--accent)}
+.product{display:flex;flex-direction:column;gap:10px;padding:16px 20px;background:#ffffff07;border:1px solid #ffffff1f;border-radius:8px}
+.productArt{flex:1;min-height:64px;justify-content:center;background:radial-gradient(ellipse,#ffffff0e,transparent 75%),repeating-linear-gradient(0deg,#ffffff08 0 1px,transparent 1px 24px),repeating-linear-gradient(90deg,#ffffff08 0 1px,transparent 1px 24px)}
+.productArt svg{height:clamp(58px,13vh,109px);color:var(--accent);filter:drop-shadow(0 5px 14px #0006);stroke-width:1.1}
+.product .eyebrow{font-size:10px;color:var(--accent);letter-spacing:.18em}
+.product h3{font-size:clamp(22px,3.4vh,28px);font-weight:850;line-height:1.1;margin:0;letter-spacing:-.04em}
+.product p{margin:0;line-height:1.45;color:#d2ccde;font-weight:450;min-height:4.35em}
+.product [role=status]{color:var(--accent);font-size:13px}
+.product button[data-purchase]{padding:12px;background:#ffc24d;color:#231623;border-radius:5px;font-weight:850;font-size:16px}
+.product button[data-purchase]:hover:not(:disabled){background:#ffda88;color:#231623}
+.product button:disabled{background:#ffffff13;color:#ccc3d7;cursor:default}
+.marketKeys{font-size:12px;color:#b9b2ca;text-align:center;margin-top:14px}
+@media(max-width:670px){
+ #panel:has(.market){padding:14px}.catalog{grid-template-columns:1fr;gap:12px}.products{height:24vh}.productArt{display:none}.product p{min-height:0}.market nav{gap:10px}.marketTitle h2{font-size:27px}
+}
+.security{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;background:#ff513522;border-left:3px solid #ff735a;font-weight:700}
+.security b{font:800 22px system-ui;color:#ff997b;font-variant-numeric:tabular-nums}
+.bagRow{gap:12px;scroll-margin-block:16px 68px}.bagRow svg{width:28px;flex:none}.bagRow span{flex:1}.bagRow b{font-size:14px!important}
+.inventory [data-gear]{scroll-margin-bottom:66px}.inventoryKeys{bottom:-26px;padding-bottom:25px}
+.timed{max-width:300px;color:#ffda82;font:700 13px/1.55 system-ui;margin-top:8px}
 </style></head><body>
 <canvas id="screen"></canvas>
 <div id="front"><div class="eyebrow"><i class="logo"></i>Port Sol &nbsp; / &nbsp; Free roam</div><h1>GOLDEN<br><span>MILE</span></h1>
-<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="fly">Fly Roadster ↗</button><button id="pagani">Pagani · 1,000 km/h</button></div>
-<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>K</kbd> Wardrobe</span><span><kbd>P</kbd> Controls</span></footer></div>
+<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="fly">Fly Tesla Roadster ↗</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
+<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>U</kbd> Store</span><span><kbd>Tab</kbd> Inventory</span><span><kbd>P</kbd> Controls</span></footer></div>
 <div id="hud" hidden><div id="guide"></div><div id="stats"></div><div id="radio"></div><div id="target"></div><canvas id="map" width="380" height="380"></canvas><div id="speed"></div><div id="toast"></div><div id="hint"></div></div>
-<div id="overlay" hidden><article id="panel"></article></div><div id="err"></div>
+<div id="inside" hidden><div id="homeTitle"></div><footer><span><kbd>WASD</kbd> Walk</span><span><kbd>R</kbd> Rest until morning</span><span style="margin:0"><kbd>E</kbd> Leave</span></footer></div>
+<div id="custody" hidden><div class="eyebrow">Foundry Park &nbsp; / &nbsp; Cell 07</div><h2>Port Sol Prison</h2><footer><span id="charge"></span><div>Release in &nbsp; <b id="remaining"></b></div></footer></div>
+<div id="overlay"  hidden><article id="panel"></article></div><div id="err"></div>
 <script>window.onerror=(m,url,l,c)=>document.getElementById('err').textContent=m+' '+l+':'+c</script>
 <script>/*GAME*/</script></body></html>
