@@ -1,0 +1,7 @@
+{
+  "name": "golden-mile",
+  "private": true,
+  "scripts": {"build":"sh build.sh","test":"sh test.sh"},
+  "dependencies":{"three":"0.181.2"},
+  "devDependencies":{"esbuild":"0.25.12"}
+}

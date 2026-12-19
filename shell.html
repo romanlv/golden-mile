@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Golden Mile • Port Sol</title><style>
+*{box-sizing:border-box}body{margin:0;background:#16121d;color:#fff9e9;overflow:hidden;font-family:"Helvetica Neue",Arial,sans-serif;user-select:none}canvas{display:block}#screen{position:absolute;inset:0;width:100%;height:100%}
+[hidden]{display:none!important}#front,#hud{position:absolute;inset:0;pointer-events:none}#front{background:linear-gradient(90deg,#0c071dc9,transparent 56%),linear-gradient(0deg,#100a20a0,transparent 29%);padding:7vh 5.5vw;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+.eyebrow{display:flex;align-items:center;gap:12px;font:bold 12px system-ui;letter-spacing:.25em;text-transform:uppercase}
+.logo{width:42px;height:30px;background:repeating-linear-gradient(#ffb742 0 4px,transparent 4px 6px);border-radius:40px 40px 0 0}
+h1{font:1000 min(10.1vw,16vh)/.78 "Helvetica Neue",Arial;letter-spacing:-.075em;margin:4vh 0 6vh;transform:skew(-11deg) scaleX(.84);transform-origin:left;text-shadow:0 5px 14px #350b222a}h1 span{color:#ffbd39;font-size:1.48em;letter-spacing:-.08em}
+button{pointer-events:auto;cursor:pointer;outline:none;border:none;font:850 15px system-ui;text-transform:uppercase;letter-spacing:.08em;background:#ffbe3d;color:#1e1015;padding:17px 30px;transform:skew(-8deg)}button:hover{background:#fff4ce}button b{margin-left:48px;font-size:20px}
+footer{position:absolute;bottom:5vh;left:5.5vw;right:5.5vw;display:flex;gap:24px;align-items:center;font:600 13px system-ui}footer span:last-child{margin-left:auto}
+kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px solid #fff9;border-radius:4px;padding:3px 7px;margin-right:6px;color:white}
+#hud{text-shadow:0 2px 5px #130a1bd9;background:linear-gradient(0deg,#07061777,transparent 22%,transparent 82%,#07061766)}
+#guide,#stats,#speed,#map,#hint,#toast,#target{position:absolute}#guide{left:2.5vw;top:4vh;border-left:4px solid #ffbd39;padding:4px 16px;background:linear-gradient(90deg,#121021bd,transparent);min-width:300px}#guide b,#stats b{display:block;font:bold italic 24px "Helvetica Neue";letter-spacing:-.02em;margin-bottom:5px}
+#stats{right:2.5vw;top:4vh;text-align:right;font:bold 14px system-ui;letter-spacing:2px}#stats b{font-size:32px}
+#speed{right:2.5vw;bottom:4vh;text-align:right;font:bold italic 17px system-ui}#speed strong{font:900 italic 68px/.98 "Helvetica Neue";letter-spacing:-.07em}#speed small{font:800 11px system-ui;letter-spacing:.1em}#map{left:2.5vw;bottom:4vh;width:min(23vh,190px);border-radius:50%;border:2px solid #fff8;box-shadow:0 5px 16px #0004}
+#hint,#toast,#target{left:50%;transform:translateX(-50%);font:650 15px system-ui;white-space:nowrap}#hint{bottom:6vh;background:#100e1dd6;border-radius:6px;padding:9px 16px}#toast{bottom:17vh;font-size:20px}#target{top:5vh;color:#ffd471;font-weight:900;font-size:19px}
+#overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0f091b88;backdrop-filter:blur(5px)}article{max-height:94vh;overflow:auto;width:min(540px,90vw);background:#161322f5;border-top:4px solid #ffbe3d;padding:26px 32px;box-shadow:0 20px 80px #0005;line-height:1.65}h2{font:900 italic 36px/.98 "Helvetica Neue";letter-spacing:-.05em;margin:15px 0}em{color:#ffc657;font-style:normal}.row{display:flex;justify-content:space-between;padding:5px;cursor:pointer}.picked{background:#ffbe3d;color:#19141f}.tiles{display:flex;gap:10px;margin:17px 0}.tiles div{flex:1;background:#655e773d;text-align:center;font:bold 38px/1.8 system-ui;border-bottom:3px solid #fff3}.tiles .done{color:#63ecbb;border-color:currentColor}.tiles .next{color:#24152a;background:#ffbe3d}
+#err{position:fixed;top:0;left:0;background:#7c1532;z-index:50}#hint:empty,#err:empty{display:none}
+#actions{display:flex;gap:13px;flex-wrap:wrap}
+#run{color:white;border:1px solid #b2ddffb0;background:linear-gradient(112deg,#11284c,#142248 67%,#621930);font-size:13px;letter-spacing:.045em;padding:16px 18px}
+#pagani{background:#17151dda;border:1px solid #ffcb56;color:#ffcb56;font-size:13px;padding:16px 19px}#pagani:hover{color:#21180c;background:#ffcb56}
+#fly{font-size:13px;background:#a3faff;color:#102837;padding:16px 19px}#fly:hover{background:white}
+#run:hover{background:#295599}
+#run:before,#radio:before{content:"";display:inline-block;width:17px;height:10px;background:linear-gradient(90deg,#479fff 45%,transparent 45% 55%,#ff455d 55%);margin-right:9px}
+#radio{position:absolute;right:2.5vw;top:calc(4vh + 74px);font:800 11px system-ui;letter-spacing:.065em;background:#0b1627cc;padding:7px 10px;border-radius:4px}
+#radio:empty{display:none}
+#radio kbd{font-size:10px;padding:2px 5px}
+#hud.pursuit{box-shadow:inset 45px 0 85px -42px #e61438c9,inset -45px 0 85px -42px #107bffee}
+.pursuit #guide{border-color:#ff5367}.searching #guide{border-color:#55bfff}
+#dispatch{font-size:13px;letter-spacing:.14em;color:white;background:#0a1025dc;padding:12px 18px;border-radius:5px;text-align:center}
+#dispatch div{margin-top:8px;background:#ffffff44;height:4px}#dispatch i{display:block;height:100%;background:#ff4862}.searching #dispatch i{background:#59d7ff}
+
+.looks{display:grid;grid-template-columns:42% 1fr;align-items:center;gap:18px}.looks canvas{width:100%;border-radius:8px}.lookrow{padding:4px 6px;border-left:3px solid transparent}.chosen{background:#ffffff12;border-color:#ffbe3d}.lookrow small{color:#ffd680;font:700 10px system-ui;letter-spacing:.12em;text-transform:uppercase}.lookrow div{display:flex;align-items:center;justify-content:space-between}.lookrow button{padding:0 9px;background:#ffffff18;color:white;font-size:22px}.lookrow button:hover{background:#ffffff40}.lookrow i{display:inline-block;width:18px;height:21px;border:2px solid}
+</style></head><body>
+<canvas id="screen"></canvas>
+<div id="front"><div class="eyebrow"><i class="logo"></i>Port Sol &nbsp; / &nbsp; Free roam</div><h1>GOLDEN<br><span>MILE</span></h1>
+<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="fly">Fly Roadster ↗</button><button id="pagani">Pagani · 1,000 km/h</button></div>
+<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>K</kbd> Wardrobe</span><span><kbd>P</kbd> Controls</span></footer></div>
+<div id="hud" hidden><div id="guide"></div><div id="stats"></div><div id="radio"></div><div id="target"></div><canvas id="map" width="380" height="380"></canvas><div id="speed"></div><div id="toast"></div><div id="hint"></div></div>
+<div id="overlay" hidden><article id="panel"></article></div><div id="err"></div>
+<script>window.onerror=(m,url,l,c)=>document.getElementById('err').textContent=m+' '+l+':'+c</script>
+<script>/*GAME*/</script></body></html>
