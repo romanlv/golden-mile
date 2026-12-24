@@ -6,9 +6,13 @@ Explore Port Sol and Palm Key City, build a garage, and fly between the mainland
 
 ## Play offline
 
-Open [index.html](index.html) in a desktop browser with WebGL enabled. The game is self-contained. Progress is saved in the browser.
+Open [index.html](index.html) in a desktop or tablet browser with WebGL enabled. The game is self-contained. Progress is saved in the browser.
 
 Use WASD or the arrow keys to move, F to enter or exit a car, E to interact, and N to open the map. Press P for the controls.
+
+### Tablet controls
+
+Touch controls appear on tablets and whenever you touch the screen. Pressing a key switches back to the keyboard layout. Use the left stick to steer or walk, the pads on the right to drive and fly, and drag the scene to look around. Hints become buttons you can tap. Tap **☰** for shops, cars, jets and travel, or tap the map to enlarge it. Landscape gives the best view. On an iPad, use Share → Add to Home Screen to play full screen.
 
 During free roam, press **Z** to visit South Gardens Stadium. You play for Port Sol against Vista’s number 9 in red. Your goalkeeper wears green. Aim toward either corner of the far goal to beat Vista’s orange goalkeeper. Both keepers can dive and knock shots back into play. Walk into the ball to dribble, aim with the mouse or arrow keys, and press **E** to shoot. Press **X** to slide toward a nearby ball and win it back. Tackles take 1.35 seconds to recharge. Press **Z** again to reset at midfield. Both goals keep score for the current session.
 

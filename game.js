@@ -2818,7 +2818,7 @@ function contacts(a,x=a.x,z=a.z){
   resolve(a,b)
  }
 }
-const keys={},held=(...codes)=>+codes.some(c=>keys[c]),approach=(a,b,k)=>a+clamp(b-a,-k,k)
+const keys={},held=(...codes)=>max(...codes.map(c=>+keys[c]||0)),approach=(a,b,k)=>a+clamp(b-a,-k,k)
 // Electric lift mode. Height is world-space so it holds steady over rooftops.
 function flightToggle(){
  const a=player
@@ -4486,10 +4486,10 @@ function noiseHit(vol){
  }
  let o=audio.createBufferSource();o.buffer=buf;o.connect(mixBus);o.start();tone(58,.55,vol*.54)
 }
-function notify(t,d=3){$('toast').textContent=t;noticeUntil=clock+d}
+function notify(t,d=3){$('toast').textContent=touchWords(t);noticeUntil=clock+d}
 function show(which,html=''){
  if(which)releaseMouse()
- mode=which;$('overlay').hidden=!which;$('panel').innerHTML=html
+ mode=which;$('overlay').hidden=!which;$('panel').innerHTML=touchHtml(html,true)
  for(let k in keys)keys[k]=false
  if(!mode&&player===foot)lockMouse()
  if(fader)smooth(fader.gain,0,.012)
@@ -4758,11 +4758,11 @@ function bank(s){
 }
 function drawVault(){
  const v=vault
- $('panel').innerHTML='<div class="eyebrow">'+v.site.name+' &nbsp; / &nbsp; '+(v.bonus?'Vault 02':'Vault 01')+'</div>'+
+ $('panel').innerHTML=touchHtml('<div class="eyebrow">'+v.site.name+' &nbsp; / &nbsp; '+(v.bonus?'Vault 02':'Vault 01')+'</div>'+
  '<p><em>$'+v.site.reserve.toLocaleString()+' in reserve</em> &nbsp; · &nbsp; '+v.misses+'/3 alarms</p>'+
  '<div class="security">Guard locks the vault in <b id="timer">'+v.time.toFixed(1)+'s</b></div>'+
  (v.choice?'<h2>Take $700 or risk it?</h2>Escape now with enough for any car, or open the second vault for $1,200. The guard confiscates both bags if time runs out.<p><kbd>E</kbd> Get away &nbsp; <kbd>Space</kbd> Second vault</p>':
- '<h2>Match the arrows</h2>Use arrow keys or WASD from left to right. A miss costs one second. Three misses or a timeout let the guard seize all the cash.<div class="tiles">'+v.seq.map((k,i)=>'<div class="'+(i<v.index?'done':i===v.index?'next':'')+'">'+arrows[k]+'</div>').join('')+'</div><em>Prize</em> &nbsp; '+(v.bonus?'$1,200':'$700')+' &nbsp; · &nbsp; Esc to leave')
+ '<h2>Match the arrows</h2>Use arrow keys or WASD from left to right. A miss costs one second. Three misses or a timeout let the guard seize all the cash.<div class="tiles">'+v.seq.map((k,i)=>'<div class="'+(i<v.index?'done':i===v.index?'next':'')+'">'+arrows[k]+'</div>').join('')+'</div><em>Prize</em> &nbsp; '+(v.bonus?'$1,200':'$700')+(touchUI?'<div class="vaultPad">'+[3,0,2,1].map(k=>'<button data-now data-key="'+dirs[k]+'">'+arrows[k]+'</button>').join('')+'<button data-key="Escape">Leave</button></div>':' &nbsp; · &nbsp; Esc to leave')),true)
 }
 function guardLockdown(){
  getaway(0,true)
@@ -5123,6 +5123,8 @@ function buy(){
  show('');notify('Your '+player.spec.name+'   •   Saved');tone(750)
 }
 $('panel').onclick=e=>{
+ const key=e.target.closest?.('[data-key]')
+ if(key)return press(key.dataset.key)
  if(mode==='upgrade'){
   if(e.target.closest('[data-leave]'))return show('')
   if(e.target.closest('[data-install]'))return workshopKey('Enter')
@@ -5659,6 +5661,7 @@ function recover(){
  save();notify(wreck?'Rebuilt and towed to the road':'Back on the road')
 }
 function pause(){
+ if(touchUI)return touchMenu()
  show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Road book</h2><p>4 · Parker Solar Probe &nbsp; / &nbsp; 5 · Island airport · R to store after landing<br>8 · Palm Key City &nbsp; / &nbsp; 9 · Upgrade shop<br>1 · F-16 &nbsp; / &nbsp; 2 · Su-57 &nbsp; / &nbsp; 3 · An-225 &nbsp; / &nbsp; 6 · B-2 Spirit (Q drops bombs) &nbsp; / &nbsp; 7 · F-104 &nbsp; / &nbsp; L · Auto land<br>L · Roadster flight &nbsp; / &nbsp; Space ↑ &nbsp; Shift ↓<br>Z · Soccer stadium &nbsp; / &nbsp; Y · Home &nbsp; / &nbsp; I · Garage &nbsp; / &nbsp; O · Dealership<br>Tab · Inventory &nbsp; / &nbsp; U · Store &nbsp; / &nbsp; K · Wardrobe &nbsp; / &nbsp; V · Speed strip<br>WASD or arrows &nbsp; · &nbsp; Drive and walk<br>Space &nbsp; · &nbsp; Handbrake or jump &nbsp; / &nbsp; Shift &nbsp; · &nbsp; Super sprint<br>F &nbsp; · &nbsp; Enter or exit &nbsp; / &nbsp; E &nbsp; · &nbsp; Interact<br>N · Map &nbsp; / &nbsp; Q · Destination &nbsp; / &nbsp; X &nbsp; · &nbsp; Cancel run or swing pickaxe<br>Mouse · Look on foot / A D · Strafe<br>Drag · Look while driving &nbsp; / &nbsp; C &nbsp; · &nbsp; Camera<br>R &nbsp; · &nbsp; Recovery &nbsp; / &nbsp; T &nbsp; · &nbsp; Change time<br>J &nbsp; · &nbsp; Police chase &nbsp; / &nbsp; B &nbsp; · &nbsp; Look back<br>H &nbsp; · &nbsp; Horn &nbsp; / &nbsp; G &nbsp; · &nbsp; Graphics &nbsp; / &nbsp; M &nbsp; · &nbsp; Sound</p><em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine. Police watch for speeding, theft and property damage.</em><p>Park beside a bank, step out and approach the green ring. Escape by turning corners until the patrol loses sight.</p><p><kbd>P</kbd> Resume</p>')
 }
 let far=false
@@ -5787,6 +5790,7 @@ function command(code){
  }
 }
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey)return
+ if(/^(Key|Digit|Arrow|Space)/.test(e.code))setTouch(false)
  if(['Space',...dirs].includes(e.code)||active&&e.code==='Tab'||(mode==='supply'||mode==='inventory')&&e.code==='Enter')e.preventDefault()
  if(!e.repeat)command(e.code)
  if(!mode||mode==='home'||mode==='solar')keys[e.code]=true
@@ -5799,22 +5803,232 @@ function releaseMouse(){
  if(document.pointerLockElement===screenCanvas)document.exitPointerLock()
 }
 function lockMouse(){
- if(mode||!active||player!==foot||document.pointerLockElement)return
+ if(touchUI||mode||!active||player!==foot||document.pointerLockElement)return
  try{screenCanvas.requestPointerLock?.()?.catch(()=>{})}catch{}
 }
 screenCanvas.onclick=lockMouse
 document.addEventListener?.('pointerlockchange',()=>{
  if(mode||player!==foot)releaseMouse()
 })
-function mouseLook(e){
+function look(dx,dy){
  if(mode||!active)return
  if(player===foot){
- if(document.pointerLockElement!==screenCanvas&&!(e.buttons&1))return
- foot.h=angle(foot.h+e.movementX*.00265)
- pitchLook=clamp(pitchLook+e.movementY*.0024,-.99,1.17)
- }else if(e.buttons&1)orbit+=e.movementX*.008
+ foot.h=angle(foot.h+dx*.00265)
+ pitchLook=clamp(pitchLook+dy*.0024,-.99,1.17)
+ }else orbit+=dx*.008
+}
+function mouseLook(e){
+ if(touchUI)return
+ if(e.buttons&1||player===foot&&document.pointerLockElement===screenCanvas)look(e.movementX,e.movementY)
 }
 addEventListener('mousemove',mouseLook)
+// Touch controls feed the same key state and commands as the keyboard. The
+// stick writes fractional values, so steering and walking are analog.
+let touchUI=false,touchMode=''
+const fingers=new Map(),stickReach=62
+const flying=c=>c==='jet'||c==='hover',driven=c=>c==='car'||flying(c),walking=c=>c==='foot'||c==='soccer'
+// Each pad returns its label for a context, or a falsy value to stay hidden.
+const pads=[
+ ['KeyP','menuPad',c=>c!=='home'&&c!=='solar'&&'☰'],
+ ['KeyF','smallPads',c=>c==='car'?'Exit':c==='solar'&&'Return'],
+ ['KeyR','smallPads',c=>c==='home'&&'Rest'],
+ ['KeyH','smallPads',c=>c==='car'&&'Horn'],
+ ['KeyC','smallPads',c=>(driven(c)||walking(c))&&'Camera'],
+ ['KeyB','smallPads',c=>(driven(c)||walking(c)&&heat)&&'Look back'],
+ ['KeyQ','smallPads',c=>c==='jet'&&activeJet.spec.bomber&&activeJet.phase==='Flight'&&'Bomb · '+activeJet.rounds],
+ ['KeyX','midPads',c=>c==='soccer'?'Tackle':c==='foot'&&equipped&&'Swing'],
+ ['KeyE','midPads',c=>c==='soccer'?'Shoot':c==='home'&&'Leave'],
+ ['ShiftLeft','midPads',c=>flying(c)?'Descend':walking(c)?'Sprint':c==='car'&&gear.nitro&&'Nitro'],
+ ['Space','midPads',c=>flying(c)?'Climb':walking(c)?'Jump':c==='car'&&'Drift'],
+ ['KeyS','bigPads',c=>driven(c)&&'Brake'],
+ ['KeyW','bigPads',c=>driven(c)&&'Gas']
+].map(([code,row,label])=>({code,row,label,text:''}))
+const padCode=new Map([['Esc','Escape'],['Space','Space'],['Tab','Tab'],['1–3 / 6–7','Jets']])
+const phrases=[
+ [/^Z Soccer.*/,'Tap ☰ for shops, cars, jets and soccer'],
+ [/Hold W to load/g,'Hold GAS to load'],[/Hold W\b/g,'Hold GAS'],[/Hold S\b/g,'Hold BRAKE'],[/W Load and take off/,'GAS Load and take off'],
+ [/W \/ S thrust/,'GAS / BRAKE thrust'],[/A \/ D steer/,'Stick steers'],[/W \/ S &nbsp; THROTTLE/,'GAS / BRAKE'],
+ [/F to leave or R for recovery/,'EXIT, or ☰ to recover'],[/press X to cancel/g,'cancel it from ☰'],
+ [/Hold B to follow/,'Hold LOOK BACK to follow'],[/Land with L\b/,'Land'],[/Press L to land first/,'Land first'],
+ [/(Press )?E to finish unloading/,'Finish unloading'],[/Unload your vehicle with E before/,'Unload your vehicle before'],
+ [/E to fly/,'Tap to fly'],[/E Load freight/,'Load freight'],[/   •   (U|Tab)$/,'   •   ☰'],
+ [/E Shoot   •   X Slide tackle/,'Walk into the ball to dribble'],[/F to (drive|exit)/,'Exit when stopped'],
+ [/E to enter your house/,'Tap to enter your house'],[/(Home · )?F to get out/,'Tap EXIT to get out'],[/[Pp]ress F to get out/,'tap EXIT'],
+ [/9 Upgrades   •   Q Next stop/,'Walk or drive to a marker'],[/1–3 \/ 6–7 Fly   •   5 Return/,'☰ Jets to fly or return'],
+ [/5 Palm Key · L East · Wait/,'Pick a landing field · Wait'],[/\d to fly again/,'☰ Jets to fly again'],
+ [/SHIFT · NITRO/,'NITRO'],[/Hold Shift to sprint/,'Hold SPRINT to run'],[/Hold Shift while/,'Hold NITRO while'],
+ [/Press Space again/,'Tap JUMP again'],[/X breaks glass/,'SWING breaks glass'],[/ with E at/,' at'],[/Press Tab to use/,'Use it from ☰ Inventory'],
+ [/Tab · /g,''],[/ with [UO]\b/g,''],[/ · Press \d to fly/g,''],[/(Buy once and press|Press) \d in free roam to fly anytime/,'Fly anytime from ☰ Jets once you own it'],
+ [/Swing with X on foot or H on the pitch\./,'Tap SWING on foot.'],[/Wear it · Enter/,'Wear it'],[/Port Sol 10 · 1/,'Port Sol 10'],
+ [/Use arrow keys or WASD from left to right/,'Tap the arrows in order from left to right']
+]
+function touchWords(s){
+ if(touchUI)for(const [from,to] of phrases)s=s.replace(from,to)
+ return s
+}
+// Turn "[key] label" hints into buttons. Keys already covered by a pad are dropped.
+function touchHtml(s,panel=false){
+ if(!touchUI)return s
+ return touchWords(s).replace(/<kbd>(.*?)<\/kbd>(?:\s|&nbsp;)*([^<]*)/g,(all,key,label)=>{
+  const code=padCode.get(key)||(/^[A-Z]$/.test(key)?'Key'+key:/^\d$/.test(key)?'Digit'+key:'')
+  if(!code||!panel&&(code==='Space'||'WASD'.includes(key)||pads.some(p=>p.text&&p.code===code)))return ''
+  label=label.replace(/(\s|&nbsp;|·)+$/,'')
+  if(!panel&&player.flight){
+   // The Roadster lands where it is. Only jets choose an airfield.
+   if(player!==activeJet&&code==='Digit5')return ''
+   if(/^(Palm Key|East)$/.test(label))label=player===activeJet?'Land · '+label:'Land here'
+  }
+  return '<button data-key="'+code+'">'+(label||key)+'</button> '
+ }).trim()
+}
+function touchMenu(){
+ const items=[['KeyP','Resume'],['KeyN','Map'],['KeyT','Time of day'],['KeyG',quality?'Faster graphics':'Full graphics'],['KeyM',muted?'Sound on':'Mute']]
+ if(player!==activeJet)items.splice(2,0,['Tab','Inventory'],
+  ...race?[['KeyX','Cancel run']]:[],...player!==foot?[['KeyR','Recover car']]:[],...player.id===14?[['KeyL',player.flight?'Land Roadster':'Fly Roadster']]:[],
+  ['KeyU','Sol Supply'],['KeyO','Car dealer'],['Digit9','Upgrades'],['Jets','Jets'],['KeyI','Garage'],['KeyY','Home'],['KeyK','Wardrobe'],['KeyZ','Soccer'],
+  ['KeyJ','Police chase'],['KeyV','Speed strip'],['Digit5',onIsland(player)?'Fly to mainland':'Island airport'],['Digit8','Palm Key City'],['Digit4','Solar probe'])
+ show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Menu</h2><div class="menuGrid">'+
+  items.map(([code,label])=>'<button data-key="'+code+'">'+label+'</button>').join('')+'</div>'+
+  '<p>Drag the scene to look around. The stick steers, walks and banks. Tap the map to see the whole city.</p>'+
+  '<em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine.</em>')
+}
+function press(code){
+ if(mode==='pause'){
+  show('')
+  if(code==='KeyP')return
+ }
+ if(code==='Jets')return openHangar()
+ command(code)
+}
+function setTouch(on){
+ if(touchUI===on)return
+ touchUI=on;fingers.clear();touchMode=''
+ for(const k in keys)keys[k]=false
+ document.body.classList.toggle('touch',on)
+ if(on)releaseMouse()
+ else $('touch').hidden=true
+}
+function touchContext(){
+ if(!active||accident||sentence)return ''
+ if(mode)return mode==='home'||mode==='solar'?mode:''
+ if(player===foot)return onPitch(foot)?'soccer':'foot'
+ return player===activeJet?'jet':player.flight?'hover':'car'
+}
+function stickKeys(x,y,c){
+ keys.KeyD=max(0,x);keys.KeyA=max(0,-x)
+ if(!driven(c)){keys.KeyS=max(0,y);keys.KeyW=max(0,-y)}
+}
+function touchFrame(){
+ if(!touchUI)return
+ const c=touchContext()
+ if(c!==touchMode){
+  touchMode=c;$('touch').hidden=!c
+  for(const k in keys)keys[k]=false
+ }
+ for(const p of pads){
+  const text=c&&p.label(c)||''
+  if(p.text!==text){
+   if(!text)keys[p.code]=false
+   p.text=p.el.textContent=text;p.el.hidden=!text
+  }
+ }
+ if(!c)return
+ for(const f of fingers.values()){
+  if(f.pad){if(f.pad.text)keys[f.pad.code]=true}
+  else if(f.stick){
+   const dx=(f.x-f.x0)/stickReach,dy=(f.y-f.y0)/stickReach,r=hypot(dx,dy)
+   const k=r<.12?0:min(1,(r-.12)/.88)/r
+   stickKeys(dx*k,dy*k,c)
+  }
+ }
+}
+function drawStick(f){
+ const base=$('stick').style,knob=$('knob').style
+ if(!f){base.left=base.top=base.bottom=knob.transform='';return}
+ const dx=f.x-f.x0,dy=f.y-f.y0,k=min(1,stickReach/(hypot(dx,dy)||1))
+ base.left=f.x0-70+'px';base.top=f.y0-70+'px';base.bottom='auto'
+ knob.transform='translate('+dx*k+'px,'+dy*k+'px)'
+}
+function touchStart(e){
+ setTouch(true);liftFingers(e)
+ for(const t of e.changedTouches){
+  const button=t.target.closest('[data-key]'),native=t.target.closest('#overlay,#front')
+  // Panels keep native taps and scrolling, except for the timed vault keys.
+  if(native&&button?.dataset.now==null)continue
+  e.preventDefault()
+  const f={x:t.clientX,y:t.clientY,x0:t.clientX,y0:t.clientY}
+  if(button){
+   f.button=true;f.pad=pads.find(p=>p.el===button)
+   f.pad?.el.classList.add('down')
+   press(button.dataset.key)
+  }else if(t.target.id==='stickZone'&&![...fingers.values()].some(o=>o.stick)){f.stick=true;drawStick(f)}
+  fingers.set(t.identifier,f)
+ }
+}
+function touchMove(e){
+ for(const t of e.changedTouches){
+  const f=fingers.get(t.identifier)
+  if(!f)continue
+  e.preventDefault()
+  // Sliding off a held pad also turns the view, so you can steer a sprint.
+  if(!f.stick&&(!f.button||f.pad&&player===foot))look((t.clientX-f.x)*2,(t.clientY-f.y)*2)
+  f.x=t.clientX;f.y=t.clientY
+  if(f.stick)drawStick(f)
+ }
+}
+function touchEnd(e){
+ // iOS suspends audio in the background and only resumes it from a touch end.
+ if(audio&&audio.state!=='running')audio.resume()
+ liftFingers(e)
+}
+// Release everything no longer on the glass, including touches whose end was lost.
+function liftFingers(e){
+ const down=new Set([...e.touches].map(t=>t.identifier))
+ for(const [id,f] of fingers){
+  if(down.has(id))continue
+  fingers.delete(id)
+  if(f.pad){f.pad.el.classList.remove('down');keys[f.pad.code]=false}
+  if(f.stick){stickKeys(0,0,touchMode);drawStick()}
+ }
+}
+function initTouch(){
+ for(const p of pads){
+  p.el=document.createElement('button')
+  p.el.hidden=true
+  p.el.dataset.key=p.code
+  $(p.row).append(p.el)
+ }
+ for(const [type,fn] of [['touchstart',touchStart],['touchmove',touchMove],['touchend',touchEnd],['touchcancel',touchEnd]])document.addEventListener(type,fn,{passive:false})
+ // A tablet trackpad sends mouse events, which act as one more finger.
+ const asTouch=(e,held=true)=>{
+  const t={identifier:'mouse',target:e.target,clientX:e.clientX,clientY:e.clientY}
+  const others=[...fingers.keys()].filter(id=>id!=='mouse').map(identifier=>({identifier}))
+  return {changedTouches:[t],touches:held?[...others,t]:others,preventDefault(){}}
+ }
+ addEventListener('mousedown',e=>touchUI&&touchStart(asTouch(e)))
+ addEventListener('mousemove',e=>touchUI&&touchMove(asTouch(e)))
+ addEventListener('mouseup',e=>touchUI&&touchEnd(asTouch(e,false)))
+ // Safari ignores user-scalable, so block pinch zoom here.
+ document.addEventListener('gesturestart',e=>e.preventDefault())
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)return
+  save()
+  if(active&&!mode&&!accident&&!sentence)pause()
+ })
+ setTouch(matchMedia('(pointer:coarse)').matches)
+}
+if(globalThis.matchMedia)initTouch()
+// Drop to the lighter renderer once if a tablet cannot hold a playable rate.
+let paceTime=-3,paceFrames=0,paceChecked=false
+function checkPace(elapsed){
+ if(!touchUI||paceChecked||!quality||elapsed>.5)return
+ paceTime+=elapsed
+ if(paceTime<=0)return
+ paceFrames++
+ if(paceTime<4)return
+ if(paceFrames/paceTime<32){paceChecked=true;command('KeyG')}
+ paceTime=paceFrames=0
+}
 const routeRing=new T.Mesh(new T.RingGeometry(2.92,3.06,64),new T.MeshBasicMaterial({color:0xffcc44,side:T.DoubleSide}))
 routeRing.rotation.x=-PI/2;scene.add(routeRing)
 for(let s of sites){
@@ -5866,7 +6080,7 @@ function map(dest){
  if(dest){dot(dest,16,'#fff',true);dot(dest,11,dest.color||'#ffbb33',true)}
  nav.rotate(player.h-cameraHeading-(keys.KeyB?PI:0));nav.fillStyle='white';nav.beginPath();nav.moveTo(0,-17);nav.lineTo(13,14);nav.lineTo(0,9);nav.lineTo(-13,14);nav.closePath();nav.fill();nav.stroke()
 }
-function html(id,s){if($(id)._text!==s){$(id)._text=s;$(id).innerHTML=s}}
+function html(id,s){s=touchHtml(s);if($(id)._text!==s){$(id)._text=s;$(id).innerHTML=s}}
 function hud(){
  let a=player,s=nearestSite(),driving=a!==foot,r=race,dest=heat?null:r?r.points[r.index]:sites[destination],hint=''
  if(clock>noticeUntil)$('toast').textContent=''
@@ -5923,7 +6137,7 @@ function hud(){
  if(district(a.x,a.z)==='Palm Key City'&&!hint&&!heat&&!r)hint='<kbd>9</kbd> Upgrade shop · <kbd>5</kbd> East Airfield'
  if(onIsland(a)&&!hint&&!heat&&!r)hint='<kbd>1–3 / 6–7</kbd> Fly · <kbd>5</kbd> East Airfield'
  if(!driving&&!hint&&equipped)hint='<kbd>X</kbd> '+itemById[equipped].name
- if(!driving&&document.pointerLockElement!==screenCanvas)hint+=' &nbsp; Click to look around'
+ if(!driving&&!touchUI&&document.pointerLockElement!==screenCanvas)hint+=' &nbsp; Click to look around'
  html('hint',hint)
  let info
  if(heat){
@@ -6109,6 +6323,7 @@ function frame(now){
  requestAnimationFrame(frame)
  const elapsed=max(0,(now-lastFrame)/1000)
  let dt=min(.065,elapsed||.016);lastFrame=now
+ touchFrame()
  if(sentence){
   serveTime(elapsed)
   if(!sentence){sound();hud()}
@@ -6125,6 +6340,7 @@ function frame(now){
  }
  clock+=dt
  if(active){
+ checkPace(elapsed)
  let steps=Math.ceil(dt/(player!==foot&&abs(player.v)>68?min(.0075,1.15/abs(player.v)):.013))
  for(let i=0;i<steps&&!accident&&!sentence;i++)update(dt/steps)
  if(sentence){render();return}
