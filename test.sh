@@ -15,7 +15,7 @@ const boxels={}
 const document={createElement:()=>({getContext:()=>stub}),getElementById:k=>boxels[k]??={style:{},firstElementChild:stub,getContext:()=>stub}}
 const innerWidth=1300,innerHeight=700,devicePixelRatio=1,addEventListener=()=>{},requestAnimationFrame=()=>{},localStorage={setItem(k,v){this[k]=v}}
 JS
-sed -e 's/const renderer=new T.WebGLRenderer.*/const renderer=stub/' -e 's/probe.update(renderer,scene);//' game.js >> "$tmp/gmtest.js"
+sed -e 's/const renderer=new T.WebGLRenderer.*/const renderer=stub/' game.js >> "$tmp/gmtest.js"
 cat >> "$tmp/gmtest.js" <<'JS'
 start()
 for(let j=0;j<6;j++)frame(16*(j+1))
@@ -360,7 +360,7 @@ for(const [kind,count] of Object.entries(counts)){
   batch.getMatrixAt(p.index,matrix)
   assert.equal(matrix.determinant(),0)
  }
- if(p.pool){pools.getMatrixAt(p.index,matrix);assert.equal(matrix.determinant(),0)}
+ if(p.pool){pools.getMatrixAt(p.slot,matrix);assert.equal(matrix.determinant(),0)}
  for(let n=0;n<180;n++)updatePoles(.02)
  if(p.tree){
   const tree=falling.find(f=>f.p===p)
@@ -1079,6 +1079,39 @@ for(const id of [24,25,26,27,28]){
  for(const want of [1,2,3,0]){command('Period');assert.equal(station,want);assert.equal(localStorage['port-sol-radio'],want);sound()}
  player=foot;command('Period');assert.equal(station,0);sound()
  console.log('Car radio passed')
+}
+{
+ // Light copies stand in for far cars only, and never hide damage.
+ const near=cars.find(c=>c!==player&&!c.flight&&!c.broken),keep={x:near.x,z:near.z,damage:near.damage}
+ near.g.visible=true;near.damage=0;near.distant=false
+ near.x=cam.position.x;near.z=cam.position.z+20;chooseCars();assert(near.body.visible&&!near.far.visible)
+ near.z=cam.position.z+80;chooseCars();assert(!near.body.visible&&near.far.visible&&near.wheels.every(w=>!w.visible))
+ distantCars(true);distantCars(false);assert(near.far.visible&&!near.shade.visible)
+ near.damage=20;chooseCars();assert(near.body.visible&&!near.far.visible)
+ Object.assign(near,keep)
+ const size=g=>g.attributes.position.count
+ assert([...lightCars.values()].every(([a,b,c,full])=>size(a)+size(b)+size(c)<size(full)*.6))
+ // The surroundings in the paint refresh one side per frame.
+ captureFace=0;for(let i=0;i<6;i++){assert(captureFace===i);refreshCapture()}
+ assert(captureFace===6&&ground.visible&&skyU.pinned.value===1)
+ console.log('Light cars and spread reflections passed')
+}
+{
+ // The obstacle tiles must find everything a full search finds, in order.
+ for(let i=0;i<4000;i++){
+  const near=colliders[i%colliders.length],x=near.x+((i*37)%41-20)*.7,z=near.z+((i*53)%43-21)*.7
+  const touches=b=>abs(x-b.x)<=b.w+3&&abs(z-b.z)<=b.d+3
+  const all=colliders.filter(b=>touches(b)&&!movable.includes(b)),found=obstacles(x,z).filter(b=>touches(b)&&!movable.includes(b))
+  assert(all.length===found.length&&all.every((b,j)=>b===found[j]))
+ }
+ // Uneven frames on a fast screen settle to an even rate. Even ones are left alone.
+ let now=1e6;steady=false;quickGaps=slowGaps=0;lastTick=now
+ for(let i=0;i<200;i++)skipTick(now+=8.3)
+ assert(!steady)
+ for(let i=0;i<200&&!steady;i++)skipTick(now+=i%2?8.3:16.7)
+ assert(steady);lastFrame=now;assert(skipTick(now+8.3)&&!skipTick(now+16.7))
+ steady=false
+ console.log('Obstacle tiles and steady frames passed')
 }
 console.log('All game checks passed')
 JS

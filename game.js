@@ -7,6 +7,23 @@ const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296),pick=a
 const renderer=new T.WebGLRenderer({canvas:$('screen'),antialias:true,powerPreference:'high-performance'})
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12
+// Skip the shading of lamps that are off or out of range at a pixel. The result
+// is identical, and turning lamps on never needs a new shader.
+T.ShaderChunk.lights_fragment_begin=T.ShaderChunk.lights_fragment_begin.split('#if ( NUM_DIR_LIGHTS > 0 )').map((part,i)=>
+ i?part:part.replaceAll(/RE_Direct\( directLight,.*?\);/g,'if ( directLight.visible ) { $& }')).join('#if ( NUM_DIR_LIGHTS > 0 )')
+// Three.js looks a material's shader up again whenever its output or visible side
+// changes, which here is several times a frame. Give each combination its own
+// view of the material. Every setting still reads through to the original.
+const materialViews=new WeakMap(),drawBuffer=renderer.renderBufferDirect
+renderer.renderBufferDirect=(camera,from,geometry,m,object,part)=>{
+ if(from===scene&&!m.isShaderMaterial){
+  let views=materialViews.get(m)
+  if(!views)materialViews.set(m,views=[])
+  const i=(renderer.getRenderTarget()?3:0)+m.side
+  m=views[i]??=Object.create(m,{id:{value:m.id+(i+1)*1e7},side:{value:m.side},version:{value:0,writable:true}})
+ }
+ drawBuffer(camera,from,geometry,m,object,part)
+}
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(57,1,.09,900),world=new T.Group()
 scene.add(world);scene.fog=new T.FogExp2(0xfac399,.005)
 const sun=new T.DirectionalLight(0xffd7a2,3.6),hemi=new T.HemisphereLight(0xfff5ff,0xca9987,1.28)
@@ -14,10 +31,10 @@ sun.castShadow=true;sun.shadow.mapSize.set(2048,2048)
 Object.assign(sun.shadow.camera,{left:-42,right:42,top:42,bottom:-42,near:1,far:270})
 sun.shadow.camera.updateProjectionMatrix();sun.shadow.bias=-.00023;sun.shadow.normalBias=.038
 scene.add(sun,sun.target,hemi)
-const skyU={sun:{value:V(-.39,.14,-1).normalize()},day:{value:1},night:{value:0}}
+const skyU={sun:{value:V(-.39,.14,-1).normalize()},day:{value:1},night:{value:0},pinned:{value:1}}
 const sky=new T.Mesh(new T.SphereGeometry(680,36,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:`
-varying vec3 v;
-void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+varying vec3 v;uniform float pinned;
+void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);if(pinned>.5)gl_Position.z=gl_Position.w;}`,
 fragmentShader:`
 varying vec3 v;uniform vec3 sun;uniform float day,night;
 float hash(vec2 p){return fract(sin(dot(p,vec2(34.23,67.41)))*4892.75);}
@@ -37,7 +54,8 @@ gl_FragColor=vec4(col,1.);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`}))
-sky.renderOrder=-5;scene.add(sky)
+// Drawn last at the far plane, so hidden sky costs nothing.
+sky.renderOrder=5;scene.add(sky)
 const std=(color,roughness=.65,metalness=0,extra={})=>new T.MeshStandardMaterial({color,roughness,metalness,...extra}),flat=color=>new T.MeshBasicMaterial({color}),mats=new Map()
 function material(m){if(m.isMaterial)return m;if(!mats.has(m))mats.set(m,std(m));return mats.get(m)}
 function group(parent,x=0,y=0,z=0){let g=new T.Group();parent.add(g);g.position.set(x,y,z);return g}
@@ -83,15 +101,23 @@ function registerScenery(root){
   partOwners.set(o,part)
  })
 }
-// Bake static pieces sharing a material into a single draw.
-function bake(g){
+// Bake static pieces sharing a material into a single draw. Large areas pass a
+// tile size so that the parts outside the view and the shadow box are culled.
+function bake(g,tile=0){
+ const at=V()
  g.updateWorldMatrix(true,true);const inv=g.matrixWorld.clone().invert(),by=new Map()
  g.traverse(o=>{if(!o.isMesh||o.material.transparent)return
  const geo=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()
  geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld))
- if(!by.has(o.material))by.set(o.material,[])
- by.get(o.material).push([geo,o])})
- for(let [m,list] of by){if(list.length<2)continue
+ let key=o.material
+ if(tile){
+  geo.computeBoundingBox();geo.boundingBox.getCenter(at)
+  key=o.material.id+','+Math.floor(at.x/tile)+','+Math.floor(at.z/tile)
+ }
+ if(!by.has(key))by.set(key,[])
+ by.get(key).push([geo,o])})
+ for(let list of by.values()){if(list.length<2)continue
+ const m=list[0][1].material
  const geo=mergeGeometries(list.map(l=>l[0]));if(!geo)continue
  let start=0
  for(const [a,o] of list){
@@ -109,7 +135,7 @@ const noiseTex=texture(512,512,(c,w,h)=>{
  for(let i=0;i<a.data.length;i+=4){a.data[i]=rand()*255;a.data[i+1]=rand()*255;a.data[i+2]=rand()*255;a.data[i+3]=255}c.putImageData(a,0,0)
 })
 noiseTex.colorSpace=T.NoColorSpace;noiseTex.wrapS=noiseTex.wrapT=T.RepeatWrapping
-const mirror=new T.WebGLRenderTarget(768,430,{type:T.HalfFloatType}),eye=cam.clone(),refl=new T.Matrix4()
+const mirror=new T.WebGLRenderTarget(768,430,{type:T.HalfFloatType}),eye=new T.PerspectiveCamera(),refl=new T.Matrix4()
 const wetLevel={value:1}
 const asphalt=std(0x373340,.52,.12)
 asphalt.onBeforeCompile=s=>{
@@ -142,11 +168,18 @@ const fieldAt=a=>onEmber(a)?2:onIsland(a)?1:0
 const oceanWest=emberX-1757,oceanEast=west-85
 const ocean=box(scene,std(0x135168,.23,.35),(oceanWest+oceanEast)/2,-.55,45,oceanEast-oceanWest,.4,south-north+2300);ocean.castShadow=false
 function reflection(){
- eye.copy(cam);eye.position.y*=-1
+ // Only the mainland streets are wet.
+ if(cam.position.x<ground.position.x-ground.scale.x/2-cam.far)return
+ eye.copy(cam);eye.far=520;eye.updateProjectionMatrix();eye.position.y*=-1
  let d=cam.getWorldDirection(V());d.y*=-1;eye.up.set(0,-1,0);eye.lookAt(d.add(eye.position));eye.updateMatrixWorld()
  refl.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)
- ground.visible=ocean.visible=false;renderer.shadowMap.autoUpdate=false;renderer.setRenderTarget(mirror);renderer.render(scene,eye)
- renderer.setRenderTarget(null);renderer.shadowMap.autoUpdate=true;ground.visible=ocean.visible=true
+ ground.visible=ocean.visible=false;renderer.shadowMap.autoUpdate=false;distantCars(true)
+ // Flat markings and small distant things leave no trace in a wet street.
+ roads.visible=false;choosePoles(260)
+ const small=people.filter(p=>p.g.visible&&distance(p,player)>40);for(const p of small)p.g.visible=false
+ renderer.setRenderTarget(mirror);renderer.render(scene,eye)
+ renderer.setRenderTarget(null);renderer.shadowMap.autoUpdate=true;ground.visible=ocean.visible=true;distantCars(false)
+ roads.visible=true;for(const p of small)p.g.visible=true
 }
 const yellow=std(0xffb136),white=std(0xeee4d5),path=std(0xb49c92),steel=std(0x28303b,.35,.45),concrete=std(0xd0b4a4),sand=std(0xd8bb99)
 const colliders=[],locations=[],roads=group(world),town=group(world),decor=group(world)
@@ -243,6 +276,7 @@ function venue(s){
   for(let k of [-1,1])box(leaf,steel,-.06,2.36,k*.61,.08,3.08,.08)
   box(leaf,accent,-.06,1.76,0,.03,.09,1.21)
   box(leaf,white,-.13,2,-side*.46,.07,.6,.065)
+  bake(leaf)
  }
  box(town,steel,x+4.78,3.92,z,.4,.23,3.12)
  for(let j=0;j<3;j++)box(town,concrete,x+3.6+j*.47,.14+j*.135,z,.53,.28+j*.27,3.05)
@@ -845,19 +879,38 @@ for(let k=-1;k<=1;k++){
 }
 box(mast,0x165b53,-1.22,4.26,0,2.81,.62,.093)
 // Keep geometry instanced but give each upright its own collision and light state.
-function poleType(kind,model,count,top){
+const poleTiles=new Map()
+function poleType(kind,model,top){
  bake(model);model.updateMatrixWorld()
- const batches=model.children.map(part=>{
-  const batch=new T.InstancedMesh(part.geometry,part.material,count)
-  batch.castShadow=batch.receiveShadow=true;world.add(batch)
-  return {batch,local:part.matrix}
- })
- let index=0
+ let slot=0
  return (x,z,yaw=0,extra={})=>{
-  const p={x,z,w:.19,d:.19,c:1,s:0,top,index:index++,yaw,pole:true,kind,model,batches,...extra}
+  const p={x,z,w:.19,d:.19,c:1,s:0,top,slot:slot++,yaw,pole:true,kind,model,...extra}
+  const key=kind+Math.floor(x/276)+','+Math.floor(z/276)
+  if(!poleTiles.has(key))poleTiles.set(key,[])
+  p.index=poleTiles.get(key).push(p)-1
   if(!p.tree)cyl(roads,steel,x,.085,z,.24,.17,10)
-  poles.push(p);colliders.push(p);showPole(p,true)
+  poles.push(p);colliders.push(p)
   return p
+ }
+}
+// Once everything is planted, draw each tile of matching poles together.
+const poleBatches=[]
+// Thin posts and palms fade completely into the haze well before the towers do.
+function choosePoles(range){
+ for(const b of poleBatches){
+  const {center:c,radius}=b.boundingSphere
+  b.visible=hypot(c.x-cam.position.x,c.y-cam.position.y,c.z-cam.position.z)-radius<range
+ }
+}
+function raisePoles(){
+ for(const list of poleTiles.values()){
+  const batches=list[0].model.children.map(part=>{
+   const batch=new T.InstancedMesh(part.geometry,part.material,list.length)
+   batch.castShadow=batch.receiveShadow=true;world.add(batch)
+   return {batch,local:part.matrix}
+  })
+  for(const p of list){p.batches=batches;showPole(p,true)}
+  for(const {batch} of batches){batch.computeBoundingSphere();poleBatches.push(batch)}
  }
 }
 function showPole(p,visible){
@@ -870,12 +923,12 @@ function showPole(p,visible){
  if(p.sign)p.sign.visible=visible
  if(p.flare)p.flare.visible=visible
  if(p.pool){
-  pools.setMatrixAt(p.index,visible?p.pool:m);pools.instanceMatrix.needsUpdate=true
+  pools.setMatrixAt(p.slot,visible?p.pool:m);pools.instanceMatrix.needsUpdate=true
  }
 }
 // Share the standing meshes. The falling copy keeps the same size and yaw.
 const islandPalmsPerSide=38,emberPalms=50
-const plantPalm=poleType('palm',palm,palms.length+2*islandPalmsPerSide+emberPalms,11)
+const plantPalm=poleType('palm',palm,11)
 for(const [x,z] of palms){
  const yaw=rand()*6.28,size=.74+rand()*.55,r=.23*size
  plantPalm(x,z,yaw,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
@@ -888,14 +941,14 @@ function plantPines(places,forest){
  }else{
   for(let j=0;j<3;j++)cyl(model,j===2?0x496444:0x304733,0,4.8+j*1.9,0,3.1-j*.58,5.4,8,.07)
  }
- const plant=poleType(forest?'evergreen':'pine',model,places.length,10)
+ const plant=poleType(forest?'evergreen':'pine',model,10)
  for(const [x,z,h] of places){
   const size=h/10,r=radius*size
   plant(x,z,0,{tree:true,scale:V(size,size,size),top:h*(forest?1.01:1.13),w:r,d:r})
  }
 }
 plantPines(pines,false);plantPines(evergreens,true)
-const signalPost=poleType('signal',mast,2*(N+1)**2,6.4)
+const signalPost=poleType('signal',mast,6.4)
 for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)for(let sign of [-1,1]){
  const x=i*pitch+10.45*sign,z=Z+j*pitch-10.46*sign
  const p=signalPost(x,z,sign>0?0:PI)
@@ -905,7 +958,7 @@ const streetlamp=new T.Group()
 cyl(streetlamp,steel,0,3.5,0,.13,7,8,.07)
 rod(streetlamp,steel,V(0,7,0),V(2.1,7.6,0),.07)
 box(streetlamp,lamps,2.1,7.55,0,1,.12,.42)
-const streetPost=poleType('streetlight',streetlamp,(N+1)*N*2,7.6)
+const streetPost=poleType('streetlight',streetlamp,7.6)
 for(let i=0;i<=N;i++)for(let j=0;j<N;j++)for(let k of [23,68]){
  const x=i*pitch+(i?-10.6:-11),z=Z+j*pitch+k
  const tr=new T.Object3D()
@@ -916,13 +969,13 @@ for(let i=0;i<=N;i++)for(let j=0;j<N;j++)for(let k of [23,68]){
 const floodlight=new T.Group()
 cyl(floodlight,steel,0,4.3,0,.123,8.6,6,.069)
 box(floodlight,lamps,0,8.61,0,1.75,.14,.63)
-const lightPost=poleType('floodlight',floodlight,3*(south-north)/46,8.7)
+const lightPost=poleType('floodlight',floodlight,8.7)
 for(let z=north+23;z<south;z+=46)for(let x of [west+11,east-69,east-23])lightPost(x,z)
 const coastSign=new T.Group()
 box(coastSign,steel,-4.1,4.8,0,9.4,2,.21)
 label(coastSign,'←   COAST LOOP   →',-4.1,4.8,.12,9,1.76,0,'#fff5df','#14665f')
 cyl(coastSign,steel,0,2.4,0,.095,4.8)
-const signPost=poleType('sign',coastSign,4,5.8)
+const signPost=poleType('sign',coastSign,5.8)
 for(let [x,z,r] of [[7,north+62,0],[7,south-62,PI],[east-64,7,-PI/2],[west+57,-7,PI/2]]){
  signPost(x+4.1*cos(r),z-4.1*sin(r),r)
 }
@@ -930,7 +983,7 @@ for(const [index,places] of shades.entries()){
  const shade=new T.Group()
  cyl(shade,bark,0,1.33,0,.049,2.66)
  cyl(shade,index?pink:white,0,2.9,0,2.4,.94,9,.14)
- const umbrella=poleType('umbrella',shade,places.length,3.4)
+ const umbrella=poleType('umbrella',shade,3.4)
  for(const [x,z] of places)umbrella(x,z,0,{w:.065,d:.065})
 }
 function hitPole(a,p,nx,nz){
@@ -1202,7 +1255,7 @@ function buildEmber(){
   const east=j%2,size=.85+.33*sin(j*9),r=.23*size,k=Math.floor(j/2)
   plantPalm(X+(east?212+13*sin(j*5):-243+9*sin(j*7)),-430+k*41+7*sin(j*3),j,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
  }
- registerScenery(g);bake(g)
+ registerScenery(g);bake(g,230)
  seed=previous
 }
 function animateEmber(){
@@ -1218,7 +1271,7 @@ function animateEmber(){
 }
 buildEmber()
 for(const root of [town,decor,arena])registerScenery(root)
-bake(roads);bake(town)
+bake(roads,276);roads.traverse(o=>o.castShadow=false);bake(town,276)
 // Palm Key uses the same rounded coastline for rendering, maps and driving limits.
 const aircraft=[
  {key:'falcon',name:'F-16 Fighting Falcon',short:'F-16',price:200,speed:196},
@@ -1318,9 +1371,10 @@ function buildAirport(){
   const size=.85+.33*sin(j*9),r=.23*size
   plantPalm(X+(side<0?-212:175+29*sin(j*12.1)),j*31-528,j,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
  }
- registerScenery(g);bake(g)
+ registerScenery(g);bake(g,230)
 }
 buildAirport()
+raisePoles()
 
 const paneMap=texture(256,256,c=>{
  const tint=c.createLinearGradient(0,0,0,256)
@@ -2332,6 +2386,7 @@ function dress(code){
  wardrobe()
 }
 function seatPlayer(){
+ if(seatedHero.children.length>1)bake(seatedHero)
  seatedHero.removeFromParent()
  if(player===foot)return
  if(player.racer){player.racer.visible=true;return}
@@ -2443,12 +2498,97 @@ function roadBeam(g,lamp){
  beam.rotation.x=-PI/2;beam.receiveShadow=beam.visible=false
  return beam
 }
+// Far cars and road reflections use a light copy: the same shape with details
+// finer than a pixel or two merged away, in three draws instead of about forty.
+const lightCars=new Map(),carTrim=std(0xffffff,.42,.35,{vertexColors:true,side:T.DoubleSide})
+function lighten(list,cell,tinted){
+ const seen=new Map(),pos=[],nor=[],col=[],v=V(),n=V(),turn=new T.Matrix3()
+ for(const {geo,matrix,color} of list){
+  const p=geo.attributes.position,q=geo.attributes.normal,idx=geo.index
+  turn.getNormalMatrix(matrix)
+  for(let i=0;i<(idx?idx.count:p.count);i+=3){
+   const tri=[0,1,2].map(j=>{
+    const k=idx?idx.getX(i+j):i+j
+    v.fromBufferAttribute(p,k).applyMatrix4(matrix);n.fromBufferAttribute(q,k).applyMatrix3(turn).normalize()
+    const key=Math.round(v.x/cell)+','+Math.round(v.y/cell)+','+Math.round(v.z/cell)
+    if(!seen.has(key))seen.set(key,v.toArray())
+    return {key,at:seen.get(key),n:n.toArray()}
+   })
+   if(tri[0].key===tri[1].key||tri[1].key===tri[2].key||tri[0].key===tri[2].key)continue
+   for(const c of tri){pos.push(...c.at);nor.push(...c.n);if(tinted)col.push(color.r,color.g,color.b)}
+  }
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('normal',new T.Float32BufferAttribute(nor,3))
+ if(tinted)geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
+ return geo
+}
+function lightCar(a){
+ if(!lightCars.has(a.id)){
+  const paint=[],panes=[],trim=[]
+  const add=(root,matrix)=>root.traverse(o=>{
+   if(!o.isMesh)return
+   const at=o.matrixWorld.clone().premultiply(matrix),part={geo:o.geometry,matrix:at,color:o.material.color}
+   ;(o.material===a.paint?paint:o.material.transparent?panes:trim).push(part)
+  })
+  a.g.updateMatrixWorld(true)
+  const inv=a.g.matrixWorld.clone().invert()
+  add(a.body,inv);for(const w of a.wheels)add(w,inv)
+  lightCars.set(a.id,[lighten(paint,.045),lighten(panes,.045),lighten(trim,.055,true),castShape([...paint,...panes,...trim])])
+ }
+ const g=group(a.g),[paint,panes,trim,shape]=lightCars.get(a.id)
+ for(const o of [mesh(g,paint,a.paint),mesh(g,panes,glass),mesh(g,trim,carTrim)])o.castShadow=false
+ a.shade=mesh(a.g,shape,carTrim)
+ g.visible=a.shade.visible=false;a.far=g
+}
+// The full bodywork as one piece, drawn only into the shadow map.
+function castShape(list){
+ const pos=[],v=V()
+ for(const {geo,matrix} of list){
+  const p=geo.attributes.position,idx=geo.index
+  for(let i=0;i<(idx?idx.count:p.count);i++){
+   v.fromBufferAttribute(p,idx?idx.getX(i):i).applyMatrix4(matrix);pos.push(v.x,v.y,v.z)
+  }
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));return geo
+}
+const castShadows=renderer.shadowMap.render
+renderer.shadowMap.render=(lights,from,camera)=>{
+ if(from!==scene||!renderer.shadowMap.autoUpdate)return castShadows(lights,from,camera)
+ const shaded=carsShown().filter(a=>a.g.visible&&intact(a))
+ for(const a of shaded){
+  a.shade.visible=true;a.far.visible=a.body.visible=false
+  for(const w of a.wheels)w.visible=false
+ }
+ castShadows(lights,from,camera)
+ for(const a of shaded){a.shade.visible=false;showCar(a,a.distant)}
+}
+const exhibits=[],carsShown=()=>exhibits.concat(cars)
+function showCar(a,far){
+ a.far.visible=far;a.body.visible=!far
+ for(const w of a.wheels)w.visible=!far
+ a.far.rotation.copy(a.body.rotation);a.shade.rotation.copy(a.body.rotation)
+}
+// A dented or flying car always keeps its own bodywork.
+const intact=a=>!a.damage&&!a.flight&&!a.broken
+function distantCars(mirrored){
+ for(const a of carsShown())if(a.g.visible&&intact(a)&&a.far.visible!==(mirrored||a.distant))showCar(a,mirrored||a.distant)
+}
+function chooseCars(){
+ for(const a of carsShown()){
+  if(!a.g.visible)continue
+  const range=hypot(a.x-cam.position.x,(a.alt||0)-cam.position.y,a.z-cam.position.z)
+  a.distant=a!==player&&intact(a)&&range>(a.distant?50:54)
+  showCar(a,a.distant)
+ }
+}
 function car(id,color,x,z,h,mode='parked'){
  const spec=models[id],g=group(scene,x,0,z),body=shell(id).clone();g.add(body)
  const paint=new T.MeshPhysicalMaterial({color,metalness:.47,roughness:.225,clearcoat:1,clearcoatRoughness:.115,side:T.DoubleSide})
  body.traverse(o=>{if(o.material?.name==='paint')o.material=paint})
  const driver=human(g,0x25273a,true);driver.position.set(id===12?0:-.386,.07,-.043);driver.scale.setScalar((spec.height-.11)/1.84)
  if(spec.limo)driver.position.z-=1.4
+ bake(driver)
  if(id===22){driver.position.set(0,.074,-.62);driver.scale.setScalar(.58)}
  const wheels=[],lights=[],fronts=[],signals=[]
  for(let sign of [-1,1]){
@@ -2471,14 +2611,15 @@ function car(id,color,x,z,h,mode='parked'){
  if(spec.mclaren720)a.airBrake=body.getObjectByName('airBrake')
  if(spec.bike||spec.formula)a.racer=raceDriver(g,spec.bike)
  if(id===7)equipCruiser(a)
+ lightCar(a)
  g.rotation.y=-h;cars.push(a);return a
 }
 let player=car(8,0xff850e,2.3,23,0,'player')
 let avatar=character(scene,outfit),seatedHero=character(scene,outfit,true)
 const foot={x:0,z:0,h:0,v:0,g:avatar};avatar.visible=false;seatPlayer()
-let active=false,clock=0,solar=.08,night=0,orbit=0,cameraHeading=0,quality=1,lastFrame=0
+let active=false,clock=0,solar=.08,night=0,orbit=0,cameraHeading=0,quality=1,sharpness=1.35,lastFrame=0
 function resize(){
- renderer.setPixelRatio(min(devicePixelRatio,quality?1.35:1));renderer.setSize(innerWidth,innerHeight,false)
+ renderer.setPixelRatio(min(devicePixelRatio,quality?sharpness:1));renderer.setSize(innerWidth,innerHeight,false)
  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
  mirror.setSize(min(1080,innerWidth*.67),min(720,innerHeight*.67))
 }
@@ -2540,22 +2681,59 @@ function pose(){
 }
 const env=new T.WebGLCubeRenderTarget(128,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
 const probe=new T.CubeCamera(.5,540,env)
-function capture(){
- let g=player.g;g.visible=false;ground.visible=false;sky.position.set(player.x,1.45+(player.alt||0),player.z);probe.position.copy(sky.position)
- probe.update(renderer,scene);ground.visible=true;g.visible=true;scene.environment=env.texture;scene.environmentIntensity=.84
+probe.coordinateSystem=T.WebGLCoordinateSystem;probe.updateCoordinateSystem()
+// Each frame draws the scene several times, so place its objects once. Hidden
+// objects are placed again when they come back.
+scene.matrixWorldAutoUpdate=false
+function placeObjects(){for(const o of scene.children)if(o.visible)o.updateMatrixWorld()}
+let captureFace=6
+function captureSide(face){
+ const g=player.g,shown=g.visible,last=face===5
+ if(!face){probe.position.set(player.x,1.45+(player.alt||0),player.z);probe.updateMatrixWorld()}
+ g.visible=ground.visible=false;sky.position.copy(probe.position)
+ placeObjects()
+ // The city's light balance relies on the zenith staying out of this capture.
+ skyU.pinned.value=0;renderer.shadowMap.autoUpdate=false;env.texture.generateMipmaps=last
+ renderer.setRenderTarget(env,face);renderer.render(scene,probe.children[face]);renderer.setRenderTarget(null)
+ renderer.shadowMap.autoUpdate=true;skyU.pinned.value=1
+ ground.visible=true;g.visible=shown
+ if(last){env.texture.needsPMREMUpdate=true;scene.environment=env.texture;scene.environmentIntensity=.84}
 }
+function capture(){captureFace=6;for(let i=0;i<6;i++)captureSide(i)}
+// Refresh the surroundings mirrored in the paint one side per frame.
+function refreshCapture(){if(captureFace<6)captureSide(captureFace++)}
 function render(){
  illuminate();animateEmber()
  arena.visible=distance(player,center)<480||!!player.flight
  for(const light of stadiumLights)light.intensity=dusk*580
  for(const d of districts.values())d.g.visible=distance(d,player)<(player.flight?890:610)
  rotors.forEach((r,i)=>{r.rotation.z=clock*.67+i;r.visible=!r.block.down&&abs(player.z-r.position.z)<455})
- pose();beaconLighting()
+ pose();beaconLighting();chooseCars();placeObjects()
  if(quality)reflection()
+ choosePoles(1.9/scene.fog.density)
  renderer.render(scene,cam)
 }
+// Prepare every material behind the title screen, for the view and the road
+// reflection, so nothing pauses the game when it first comes into sight.
+function warmUp(){
+ // Hiding a lamp with its stadium would make every material need a new shader.
+ scene.updateMatrixWorld();for(const light of stadiumLights)scene.attach(light)
+ const spare=group(scene)
+ for(const m of [cracked,carTrim,...glints])mesh(spare,plane,m)
+ for(const target of [mirror,null]){renderer.setRenderTarget(target);renderer.compile(scene,cam)}
+ // Draw the whole world once at a tiny size. This sends every district to the
+ // graphics chip now instead of when the player first drives into it.
+ const kept=[]
+ scene.traverse(o=>{kept.push([o,o.visible,o.frustumCulled]);if(!o.isLight){o.visible=true;o.frustumCulled=false}})
+ scene.updateMatrixWorld()
+ const ratio=renderer.getPixelRatio();renderer.setPixelRatio(.1)
+ for(const target of [mirror,null]){ground.visible=!target;renderer.setRenderTarget(target);renderer.render(scene,cam)}
+ renderer.setPixelRatio(ratio)
+ for(const [o,visible,culled] of kept){o.visible=visible;o.frustumCulled=culled}
+ spare.removeFromParent()
+}
 function boot(){
- lighting();capture();render()
+ lighting();capture();warmUp();render()
 }
 // Contact impulses and deformation. Keep the shared showroom meshes untouched.
 const fragments=[],chipGeo=new T.TetrahedronGeometry(.072)
@@ -2812,6 +2990,18 @@ function softEdge(a,dt){
  if(a===player&&d>9&&clock>noticeUntil)notify('Coast Loop   •   Turn back toward the stripes',1.8)
 }
 for(let b of colliders){b.c=1;b.s=0}
+// Obstacles by 24 m tile, in their original order, so each car or walker only
+// checks what stands within 12 m. The gate and parked planes are in every tile.
+const plot=24,reach=12,obstacleTiles=new Map(),movable=[gate,...hangars.flatMap(b=>[b.hull,b.wings])]
+for(const b of colliders)if(!movable.includes(b))
+ for(let i=Math.floor((b.x-b.w-reach)/plot);i<=(b.x+b.w+reach)/plot;i++)
+  for(let j=Math.floor((b.z-b.d-reach)/plot);j<=(b.z+b.d+reach)/plot;j++){
+   const key=i*4096+j
+   if(!obstacleTiles.has(key))obstacleTiles.set(key,[])
+   obstacleTiles.get(key).push(b)
+  }
+for(const list of obstacleTiles.values())list.push(...movable)
+const obstacles=(x,z)=>obstacleTiles.get(Math.floor(x/plot)*4096+Math.floor(z/plot))||movable
 // Oriented rectangles. Project each pair on both sets of face normals,
 // then locate the overlapping portion of the two contact faces.
 function hull(a){
@@ -2968,7 +3158,7 @@ function sweepPost(a,p,x,z){
 }
 function contacts(a,x=a.x,z=a.z){
  const travelX=abs(x-a.x),travelZ=abs(z-a.z)
- for(let b of colliders){
+ for(let b of max(travelX,travelZ)>7?colliders:obstacles(a.x,a.z)){
   if(b.down)continue
   if(b.pole){
    if(abs(a.x-b.x)>travelX+4||abs(a.z-b.z)>travelZ+4)continue
@@ -3970,7 +4160,7 @@ function clearWalkers(a,x,z){
     const cost=abs(offset)+abs(step-.56*force)+abs(gap-.34-.83*force)*2
     if(cost>=best)continue
     const X=p.x+offset*ex+step*ez,Z=p.z+offset*ez-step*ex
-    if(occupied(X,Z)||colliders.some(b=>!b.down&&pushBox(X,Z,.35,b)))continue
+    if(occupied(X,Z)||obstacles(X,Z).some(b=>!b.down&&pushBox(X,Z,.35,b)))continue
     if(people.some(q=>q!==p&&abs(q.x-X)<.64&&abs(q.z-Z)<.64))continue
     best=cost;landing={x:X,z:Z,sign}
    }
@@ -3983,7 +4173,7 @@ function clearWalkers(a,x,z){
   // short balancing step. Keep the mesh and simulation position together.
   const fraction=clamp((extent+.04-landing.sign*across)/max(.01,abs(landing.x*ex+landing.z*ez-p.x*ex-p.z*ez)),0,1)
   const sx=mix(p.x,landing.x,fraction),sz=mix(p.z,landing.z,fraction)
-  j.start=occupied(sx,sz)||colliders.some(b=>!b.down&&pushBox(sx,sz,.33,b))?landing:{x:sx,z:sz}
+  j.start=occupied(sx,sz)||obstacles(sx,sz).some(b=>!b.down&&pushBox(sx,sz,.33,b))?landing:{x:sx,z:sz}
   p.x=j.start.x;p.z=j.start.z;p.alert=clock+1.7
   p.g.position.set(p.x,.12,p.z)
  }
@@ -4222,7 +4412,7 @@ function sidestep(p,dt,d){
   for(const i of [1,-1])for(const step of [0,1.2,-1.2,2.4,-2.4]){
    const offset=i*(span+1.18)-side
    const X=p.x+x*offset+z*step,Z=p.z+z*offset-x*step
-   if(occupied(X,Z)||colliders.some(b=>!b.down&&pushBox(X,Z,.38,b)))continue
+   if(occupied(X,Z)||obstacles(X,Z).some(b=>!b.down&&pushBox(X,Z,.38,b)))continue
    const value=-abs(offset)-abs(step)-(cars.some(b=>b!==a&&!b.flight&&hypot(b.x-X,b.z-Z)<2.7)?9:0)
    if(value>score){
     score=value;chosen={origin:{x:p.x,z:p.z},x:X-p.x,z:Z-p.z,t:0,duration:clamp(best*.83,.08,.4),height:.035+.24*clamp((v-2)/13,0,1),a}
@@ -4386,7 +4576,7 @@ function switchCar(){
  let c=player
  for(let sign of [-1,1]){
  let x=c.x+sign*cos(c.h)*(c.spec.width+.71),z=c.z+sign*sin(c.h)*(c.spec.width+.71)
- if(colliders.some(b=>!b.down&&pushBox(x,z,.37,b)))continue
+ if(obstacles(x,z).some(b=>!b.down&&pushBox(x,z,.37,b)))continue
  Object.assign(foot,{x,z,h:c.h,v:0,strafe:0,y:0,vy:0});player=foot;seatPlayer();cameraHeading=c.h;orbit=0;pitchLook=.16;lockMouse();avatar.visible=true;c.mode='parked';c.rolling=true;sync(foot,0);return
  }
  notify('No room here')
@@ -4893,24 +5083,25 @@ const badge=new T.MeshBasicMaterial({map:texture(128,128,c=>{
 })})
 const patrolPaint=std(0x0a1730,.23,.58)
 function equipCruiser(a){
- let g=a.g
+ let g=a.g,kit=group(g)
  a.beacons=[]
  for(let side of [-1,1]){
   let angle=side*PI/2,color=side<0?0x196eff:0xff152b
-  box(g,patrolPaint,.941*side,.6,.017,.053,.42,1.89,.024)
-  card(g,policeSign,.974*side,.604,.04,1.24,.344,angle)
-  card(g,badge,.985*side,.60,-.763,.305,.305,angle)
+  box(kit,patrolPaint,.941*side,.6,.017,.053,.42,1.89,.024)
+  card(kit,policeSign,.974*side,.604,.04,1.24,.344,angle)
+  card(kit,badge,.985*side,.60,-.763,.305,.305,angle)
   let lens=box(g,flat(color),.315*side,1.587,0,.575,.123,.283,.035)
   let flare=glow(g,.33*side,1.665,0,2.2,1.35,color,.83)
   let pool=card(g,new T.MeshBasicMaterial({color,map:glowTex,blending:T.AdditiveBlending,transparent:true,depthWrite:false}),side*1.3,.046,.38,4.55,7)
   pool.rotation.x=-PI/2
   a.beacons.push({lens,flare,pool,color})
-  box(g,black,side*.43,.411,-2.55,.061,.61,.115,.024)
+  box(kit,black,side*.43,.411,-2.55,.061,.61,.115,.024)
  }
- box(g,black,0,.42,-2.575,1.15,.057,.061)
- box(g,patrolPaint,0,.921,2.074,1.64,.051,.66,.023)
- card(g,policeSign,0,.733,2.517,.902,.193)
- rod(g,black,V(.51,.942,2.15),V(.51,1.537,2.27),.012,6,.004)
+ box(kit,black,0,.42,-2.575,1.15,.057,.061)
+ box(kit,patrolPaint,0,.921,2.074,1.64,.051,.66,.023)
+ card(kit,policeSign,0,.733,2.517,.902,.193)
+ rod(kit,black,V(.51,.942,2.15),V(.51,1.537,2.27),.012,6,.004)
+ bake(kit)
 }
 function onDuty(a){return a.mode==='cop'||a.mode==='patrol'||a.mode==='radar'}
 function flashers(a){
@@ -5015,7 +5206,7 @@ function updateGuard(s,dt){
  s.guardAtDoor=outside||!!alarm
  const dist=hypot(x-p.x,z-p.z),step=min(dist,dt*(rushing?4.8:watch?2.8:1.7))
  const k=step/max(.001,dist),nx=mix(p.x,x,k),nz=mix(p.z,z,k)
- const clear=nx>s.x+3.4||(!occupied(nx,nz)&&!colliders.some(b=>!b.down&&pushBox(nx,nz,.32,b)))
+ const clear=nx>s.x+3.4||(!occupied(nx,nz)&&!obstacles(nx,nz).some(b=>!b.down&&pushBox(nx,nz,.32,b)))
  if(clear){p.x=nx;p.z=nz}
  p.y=.09+.83*clamp((p.x-s.x-3.3)/1.7,0,1)
  g.visible=d<100
@@ -6449,6 +6640,27 @@ function checkPace(elapsed){
  if(paceFrames/paceTime<32){paceChecked=true;command('KeyG')}
  paceTime=paceFrames=0
 }
+// Ease the resolution down a little when a screen cannot hold a smooth rate, and
+// put it back if that turns out not to be what was slow.
+let easeTime=-3,easeFrames=0,slowSpells=0,lastRate=0,eased=false
+function easeResolution(elapsed){
+ if(eased||!quality||elapsed>.5)return
+ easeTime+=elapsed
+ if(easeTime<=0)return
+ easeFrames++
+ if(easeTime<2)return
+ const rate=easeFrames/easeTime
+ easeTime=easeFrames=0
+ if(lastRate){
+  if(rate<lastRate*1.04){eased=true;sharpness=min(1.35,sharpness+.175);resize();return}
+  lastRate=0
+ }
+ slowSpells=rate<50?slowSpells+1:0
+ if(slowSpells<2)return
+ slowSpells=0
+ if(min(devicePixelRatio,sharpness)<=1){eased=true;return}
+ lastRate=rate;sharpness=max(1,sharpness-.175);resize();easeTime=-.5
+}
 const routeRing=new T.Mesh(new T.RingGeometry(2.92,3.06,64),new T.MeshBasicMaterial({color:0xffcc44,side:T.DoubleSide}))
 routeRing.rotation.x=-PI/2;scene.add(routeRing)
 for(let s of sites){
@@ -6750,8 +6962,32 @@ function update(dt){
  follow(dt)
 }
 let lastCapture=0,frames=0
+// On a 120 Hz screen a rate between 60 and 120 shows some frames twice as long
+// as others, which reads as stutter. Hold an even 60 there until there is room
+// for the full rate again.
+let steady=false,lastTick=0,quickGaps=0,slowGaps=0,workTime=0,steadyUntil=0,steadySpan=5000
+function skipTick(now){
+ const gap=now-lastTick;lastTick=now
+ if(steady){
+  if(now>steadyUntil&&workTime<4)steady=false
+  else return now-lastFrame<13.5
+ }
+ if(gap<12)quickGaps++;else if(gap<100)slowGaps++
+ if(quickGaps+slowGaps<90)return false
+ if(quickGaps>9&&slowGaps>24){
+  steady=true;steadyUntil=now+steadySpan;steadySpan=min(60000,steadySpan*2)
+ }
+ quickGaps=slowGaps=0
+ return false
+}
 function frame(now){
  requestAnimationFrame(frame)
+ if(active&&!mode&&skipTick(now))return
+ const began=performance.now()
+ playFrame(now)
+ workTime+=(performance.now()-began-workTime)*.05
+}
+function playFrame(now){
  const elapsed=max(0,(now-lastFrame)/1000)
  let dt=min(.065,elapsed||.016);lastFrame=now
  touchFrame()
@@ -6771,13 +7007,14 @@ function frame(now){
  }
  clock+=dt
  if(active){
- checkPace(elapsed)
+ checkPace(elapsed);easeResolution(elapsed)
  let steps=Math.ceil(dt/(player!==foot&&abs(player.v)>68?min(.0075,1.15/abs(player.v)):.013))
  for(let i=0;i<steps&&!accident&&!sentence;i++)update(dt/steps)
  if(sentence){render();return}
  if(accident){aftermath(dt);return}
  sound();hud()
- if(clock-lastCapture>9){capture();lastCapture=clock}
+ if(clock-lastCapture>9){captureFace=0;lastCapture=clock}
+ refreshCapture()
  }else if(frames++%2)return
  render()
 }
@@ -6807,6 +7044,8 @@ for(let [i,id] of [8,11,15].entries()){
  finish.color.setHex(palette[[1,3,7][i]])
  model.traverse(m=>{if(m.material===displayCar(id).userData.finish)m.material=finish})
  model.position.set(23.5,.92,-145+i*9);model.rotation.y=1.06;scene.add(model)
+ const [body,...wheels]=model.children,a={id,g:model,body,wheels,paint:finish,x:23.5,z:-145+i*9}
+ lightCar(a);exhibits.push(a)
 }
 for(let a of cars){a.g.visible=distance(a,player)<130;sync(a,0)}
 for(let p of people)p.g.visible=false
