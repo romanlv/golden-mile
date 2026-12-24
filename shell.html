@@ -14,9 +14,16 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 #hint,#toast,#target{left:50%;transform:translateX(-50%);font:650 15px system-ui;white-space:nowrap}#hint{bottom:6vh;background:#100e1dd6;border-radius:6px;padding:9px 16px}#toast{bottom:17vh;font-size:20px}#target{top:5vh;color:#ffd471;font-weight:900;font-size:19px}
 #overlay{position:absolute;inset:0;display:grid;place-items:center;background:#0f091b88;backdrop-filter:blur(5px)}article{max-height:94vh;overflow:auto;width:min(540px,90vw);background:#161322f5;border-top:4px solid #ffbe3d;padding:26px 32px;box-shadow:0 20px 80px #0005;line-height:1.65}h2{font:900 italic 36px/.98 "Helvetica Neue";letter-spacing:-.05em;margin:15px 0}em{color:#ffc657;font-style:normal}.row{display:flex;justify-content:space-between;padding:5px;cursor:pointer}.picked{background:#ffbe3d;color:#19141f}.tiles{display:flex;gap:10px;margin:17px 0}.tiles div{flex:1;background:#655e773d;text-align:center;font:bold 38px/1.8 system-ui;border-bottom:3px solid #fff3}.tiles .done{color:#63ecbb;border-color:currentColor}.tiles .next{color:#24152a;background:#ffbe3d}
 #err{position:fixed;top:0;left:0;background:#7c1532;z-index:50}#hint:empty,#err:empty{display:none}
+#parker{background:#ffac48;color:#281406;font-size:13px}
+#mission{position:absolute;inset:0;padding:5vh 4vw;pointer-events:none;background:linear-gradient(#05091891,transparent 24%,transparent 73%,#050918b0);text-shadow:0 2px 6px #000;font:bold 15px system-ui}
+#mission h2{font-size:clamp(23px,3vw,40px);margin:6px 0}
+#mission .eyebrow{color:#ffcb7f}
+#scanCount{float:right;letter-spacing:2px}
+#sample{position:absolute;bottom:12vh;left:50%;transform:translateX(-50%);background:#071629de;border-left:3px solid #5af8fc;padding:10px 20px;white-space:nowrap}
 #actions{display:flex;gap:13px;flex-wrap:wrap}
 #run{color:white;border:1px solid #b2ddffb0;background:linear-gradient(112deg,#11284c,#142248 67%,#621930);font-size:13px;letter-spacing:.045em;padding:16px 18px}
 #pagani{background:#17151dda;border:1px solid #ffcb56;color:#ffcb56;font-size:13px;padding:16px 19px}#pagani:hover{color:#21180c;background:#ffcb56}
+#falcon,#su57,#an225,#spirit,#starfighter{background:#e4f0ff;color:#182639;font-size:13px;padding:16px 19px}#falcon:hover,#su57:hover,#an225:hover,#spirit:hover,#starfighter:hover{background:#fff}
 #fly{font-size:13px;background:#a3faff;color:#102837;padding:16px 19px}#fly:hover{background:white}
 #run:hover{background:#295599}
 #run:before,#radio:before{content:"";display:inline-block;width:17px;height:10px;background:linear-gradient(90deg,#479fff 45%,transparent 45% 55%,#ff455d 55%);margin-right:9px}
@@ -52,6 +59,9 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 .specs{text-align:center;font:600 14px system-ui;color:#ffd48b;margin:10px}
 .paints{justify-content:center;margin:18px auto}
 .paints button{padding:0;width:34px;height:27px;border:2px solid transparent}
+.dealer [data-aircraft],.market nav [data-aircraft]{color:#85eaff}
+.dealer [data-aircraft]{background:#1a3947;margin-left:9px}
+.dealer button:disabled{opacity:.6;cursor:default}
 .dealer [data-exit]{margin-left:10px;background:#ffffff20;color:white}
 .dealer small{display:block;margin-top:14px}#poor{color:#ff9985}
 #inside{position:absolute;inset:4vh 0;text-align:center;pointer-events:none}
@@ -101,8 +111,9 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 </style></head><body>
 <canvas id="screen"></canvas>
 <div id="front"><div class="eyebrow"><i class="logo"></i>Port Sol &nbsp; / &nbsp; Free roam</div><h1>GOLDEN<br><span>MILE</span></h1>
-<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="fly">Fly Tesla Roadster ↗</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
-<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>U</kbd> Store</span><span><kbd>Tab</kbd> Inventory</span><span><kbd>P</kbd> Controls</span></footer></div>
+<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="falcon">Fly F-16 ✈</button><button id="su57">Su-57</button><button id="an225">An-225</button><button id="spirit">B-2</button><button id="starfighter">F-104</button><button id="fly">Fly Tesla Roadster ↗</button><button id="parker">Parker Solar Probe · 4</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
+<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>U</kbd> Store</span><span><kbd>Tab</kbd> Inventory</span><span><kbd>5</kbd> Island airport</span><span><kbd>P</kbd> Controls</span></footer></div>
+<div id="mission" hidden><span id="scanCount"></span><div class="eyebrow">NASA &nbsp; / &nbsp; Solar wind survey</div><h2>Parker Solar Probe</h2><div id="sample"></div><footer><span><kbd>WASD</kbd> Steer</span><span>Stay inside each ring to scan</span><span><kbd>F</kbd> Return</span></footer></div>
 <div id="hud" hidden><div id="guide"></div><div id="stats"></div><div id="radio"></div><div id="target"></div><canvas id="map" width="380" height="380"></canvas><div id="speed"></div><div id="toast"></div><div id="hint"></div></div>
 <div id="inside" hidden><div id="homeTitle"></div><footer><span><kbd>WASD</kbd> Walk</span><span><kbd>R</kbd> Rest until morning</span><span style="margin:0"><kbd>E</kbd> Leave</span></footer></div>
 <div id="custody" hidden><div class="eyebrow">Foundry Park &nbsp; / &nbsp; Cell 07</div><h2>Port Sol Prison</h2><footer><span id="charge"></span><div>Release in &nbsp; <b id="remaining"></b></div></footer></div>

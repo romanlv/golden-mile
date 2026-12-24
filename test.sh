@@ -88,20 +88,22 @@ for(let a of cars.filter(a=>a.mode==='cop'))Object.assign(a,{x:92,z:25})
 chase(6.1);assert.equal(money,balance+300);assert(!heat&&!challenge)
 assert(cars.some(c=>c.mode==='patrol'))
 assert.equal(first.id,8)
-assert.equal(showroom.length,15)
+assert.equal(showroom.length,27)
 assert.deepEqual(models.map(m=>m.name.split(' ')[0]),[
  'MINI','Toyota','Jeep','Volkswagen','Chevrolet','Audi','Rimac','Dodge',
- 'Lamborghini','Ferrari','Ford','Ford','McLaren','BMW','Tesla','Pagani'
+ 'Lamborghini','Ferrari','Ford','Ford','McLaren','BMW','Tesla','Pagani','GMC','Subaru','Mazda','Mercedes-Benz','Bugatti','Honda','ThrustSSC','Yangwang','Honda','Ferrari','Rolls-Royce','McLaren'
 ])
 assert(!showroom.includes(7))
-for(let id of [8,9,10,11,12,13,14,15]){
+for(let id of [8,9,10,11,12,13,14,15,16,17,18,19,20,21]){
  let a=cars.find(c=>c.id===id)
  assert(a&&a.spec.price<=250)
  transmission(a,.02,true);assert(Number.isFinite(a.rpm))
 }
+assert.deepEqual(outfit,footballLook)
 command('KeyK');assert.equal(mode,'look')
+command('ArrowRight')
 command('ArrowRight');command('ArrowDown');command('ArrowLeft');command('Enter')
-assert.equal(mode,'');assert.deepEqual(JSON.parse(localStorage['port-sol-look']),[1,1,1,0])
+assert.equal(mode,'');assert.deepEqual(JSON.parse(localStorage['port-sol-look']),[1,2,6,0])
 assert.equal(seatedHero.parent,player.g)
 player.v=0;switchCar();assert.equal(player,foot)
 document.pointerLockElement=screenCanvas
@@ -134,7 +136,7 @@ for(let i=0;i<1850;i++){
  assert(mc.z>=north-76.01&&mc.z<=south+76.01)
 }
 console.log('Speed strip',peak*3.6,mc.x,mc.z,mc.h)
-assert(Math.round(peak*3.6)===500)
+assert(Math.round(peak*3.6)===367)
 keys.KeyW=false
 for(let [x,z,h] of [[west,46,-PI/2],[east,46,PI/2],[184,north,0],[184,south,PI]]){
  Object.assign(mc,{x,z,h,v:139,slide:0,turn:0,steer:0})
@@ -330,7 +332,7 @@ assert(player.z<497)
 for(let i=0;i<130;i++)for(const p of crowd)if(p.jump)pedestrian(p,.01)
 assert(crowd.every(p=>!p.jump&&p.z===500))
 console.log('Pedestrian deflection, uninterrupted movement and recovery passed')
-const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55,palm:palms.length,pine:pines.length,evergreen:evergreens.length}
+const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55,palm:palms.length+76,pine:pines.length,evergreen:evergreens.length}
 for(const [kind,count] of Object.entries(counts)){
  const posts=poles.filter(p=>p.kind===kind)
  assert.equal(posts.length,count)
@@ -512,7 +514,7 @@ ball.x=center.x+19.8;ballVelocity.x=9;playBall(.01)
 assert(ballVelocity.x<0)
 console.log('Soccer goals, kickoffs and touchline rebound passed')
 money=3500;command('KeyU')
-assert.equal(stock.length,25)
+assert.equal(stock.length,27)
 assert.equal(new Set(stock.map(i=>i.id)).size,stock.length)
 for(let n=1;n<categories.length;n++){
  command('ArrowRight');assert.equal(category,n)
@@ -555,6 +557,19 @@ repair(player);clock++
 crush(player,0,1,10)
 assert(abs(player.damage-8*(.68+.33)*.65)<.001)
 follow(.01);assert.equal(headlights.distance,70)
+{
+ const traffic=cars.find(c=>c.mode==='traffic')
+ solar=4.5;lighting();sync(player,0);sync(traffic,0);follow(.01)
+ assert(roadSpots.every(l=>l.intensity>0&&l.distance===70))
+ assert(headlights.position.distanceTo(rightHeadlight.position)>1)
+ assert(traffic.beams.every(b=>b.visible))
+ player.fronts[0].userData.smashed=true;sync(player,0);follow(.01)
+ assert(!headlights.intensity&&rightHeadlight.intensity>0&&!player.beams[0].visible)
+ player.fronts[0].userData.smashed=false
+ solar=1;lighting();sync(player,0);sync(traffic,0);follow(.01)
+ assert(roadSpots.every(l=>!l.intensity)&&traffic.beams.every(b=>!b.visible))
+ console.log('Independent headlights, traffic beams and daylight shutoff passed')
+}
 console.log('Shop categories, receipts, soccer gear, air jump, tools and car upgrades passed')
 clearPatrol();player=foot
 const branch=banks[0]
@@ -668,6 +683,326 @@ Object.assign(foot,{x:goalPost.x,z:goalPost.z-1,h:PI})
 for(let i=0;i<3;i++)swingTest('KeyH')
 assert(goalPost.down&&goalPost.parts.every(erased))
 console.log('Pickaxe glass, demolition, street fixture, shutter, car and goalpost passed')
+}
+clearPatrol();money=1200
+assert.equal(bays.length,showroom.length+1)
+for(const id of [16,17,18,19,20,21]){
+ const balance=money
+ shopIndex=id;tint=2;shop();buy()
+ assert.equal(player.id,id);assert.equal(money,balance-models[id].price)
+ assert.equal(JSON.parse(localStorage['port-sol-1']).owned[id],2)
+ assert(player.wheels.every(w=>w.position.y===(id===16?.42:.35)))
+ assert(Number.isFinite(masses[id]))
+ const bought=player
+ visitGarage()
+ assert.equal(distance(bought,bays[showroom.indexOf(id)]),0)
+}
+console.log('Six new vehicles, saved purchases and dedicated garage spaces passed')
+{
+ const previous=player,falconPrice=aircraft[0].price
+ money=falconPrice-1
+ command('Digit1');assert.equal(mode,'hangar')
+ command('Enter');assert(!gear.falcon&&money===falconPrice-1&&player===previous)
+ command('Escape')
+ for(const [key,origin] of [['KeyO','shop'],['KeyU','supply']]){
+  command(key);command('Digit1');assert.equal(mode,'hangar')
+  command('Escape');assert.equal(mode,origin);command('Escape')
+ }
+ money=falconPrice+20
+ command('KeyU');command('Digit1');command('Enter')
+ assert.equal(money,20);assert(JSON.parse(localStorage['port-sol-1']).gear.falcon)
+ const falcon=activeJet
+ assert(player===falcon&&falcon.phase==='Runway')
+ keys.KeyW=true
+ for(let j=0;j<600;j++){clock+=.01;flyJet(.01)}
+ keys.KeyW=false
+ assert(falcon.alt>42&&falcon.phase==='Flight')
+ const heading=falcon.h
+ keys.KeyA=true;keys.Space=true
+ for(let j=0;j<70;j++){clock+=.01;flyJet(.01)}
+ keys.KeyA=keys.Space=false
+ assert(falcon.h<heading&&falcon.bank>0&&falcon.alt>75)
+ update(.01);sound();hud();render()
+ command('KeyL')
+ assert.equal(falcon.phase,'Approach')
+ for(let j=0;j<6000&&falcon.phase!=='Parked';j++)flyJet(.01)
+ assert.equal(falcon.phase,'Parked')
+ assert.equal(falcon.alt,0);assert.equal(falcon.v,0)
+ assert.equal(falcon.x,east-46)
+ assert(falcon.z>north&&falcon.z<south)
+ command('KeyF');assert(player===previous&&!falcon.g.visible)
+ command('Digit1');assert(player===falcon&&money===20)
+ command('KeyF');assert(player===previous)
+ console.log('Aircraft shop, insufficient funds, saved ownership and free reuse passed')
+ console.log('F-16 takeoff, bank, climb, runway landing and return passed')
+}
+{
+ money=250;shopIndex=22;tint=1;shop();command('Enter')
+ const ssc=player
+ assert.equal(ssc.spec.name,'ThrustSSC');assert.equal(money,0)
+ assert.equal(JSON.parse(localStorage['port-sol-1']).owned[22],1)
+ command('KeyV');keys.KeyW=true
+ for(let i=0;i<3600&&ssc.v<ssc.spec.speed;i++){clock+=.004;drive(ssc,.004)}
+ assert.equal(Math.round(ssc.v*3.6),1228)
+ console.log('ThrustSSC peak',ssc.v*3.6,'km/h with',ssc.z-north,'m left')
+ keys.KeyW=false;keys.KeyS=true
+ for(let i=0;i<3000&&ssc.v>0;i++){clock+=.004;drive(ssc,.004)}
+ keys.KeyS=false
+ console.log("ThrustSSC stop",ssc.v,ssc.z-north,ssc.damage,ssc.rpm,!!accident)
+ assert(ssc.v<=0&&ssc.z>north&&!accident&&!ssc.damage&&Number.isFinite(ssc.rpm))
+ visitGarage();assert.equal(distance(ssc,bays[showroom.indexOf(22)]),0)
+ switchCar();assert.equal(player.id,22)
+ console.log('ThrustSSC braking, parking and re-entry passed')
+}
+{
+ money=250;shopIndex=23;tint=0;shop();command('Enter')
+ const u9=player
+ assert.equal(u9.spec.name,'Yangwang U9 Xtreme');assert.equal(money,0)
+ assert.equal(JSON.parse(localStorage['port-sol-1']).owned[23],0)
+ command('KeyV');keys.KeyW=true
+ for(let i=0;i<2000&&u9.v<u9.spec.speed;i++){clock+=.005;drive(u9,.005)}
+ assert.equal(Math.round(u9.v*3.6),496)
+ keys.KeyW=false;keys.KeyS=true
+ for(let i=0;i<2000&&u9.v>0;i++){clock+=.005;drive(u9,.005)}
+ keys.KeyS=false
+ assert(u9.v<=0&&u9.z>north&&!accident&&!u9.damage&&Number.isFinite(u9.rpm))
+ visitGarage();assert.equal(distance(u9,bays[showroom.indexOf(23)]),0)
+ switchCar();assert.equal(player.id,23)
+ console.log('U9 Xtreme purchase, 496 km/h run, braking and garage re-entry passed')
+}
+{
+ const prior=player
+ money=250;command('Digit2')
+ assert.equal(jetIndex,1);assert(!gear.su57&&gear.falcon)
+ command('ArrowLeft');assert.equal(jetIndex,0)
+ command('ArrowRight');command('Enter')
+ assert.equal(player.spec.short,'Su-57');assert.equal(money,0)
+ assert(JSON.parse(localStorage['port-sol-1']).gear.su57)
+ assert.equal(activeJet.plume.children.length,4)
+ keys.KeyW=true
+ for(let j=0;j<920;j++)flyJet(.01)
+ keys.KeyW=false
+ assert.equal(player.v,235);assert(player.alt>80)
+ command('KeyL')
+ for(let j=0;j<6000&&player.phase!=='Parked';j++)flyJet(.01)
+ command('KeyF');assert(player===prior)
+ command('Digit2');assert.equal(player.spec.short,'Su-57');command('KeyF')
+ command('Digit1');assert.equal(player.spec.short,'F-16');command('KeyF')
+ command('KeyK');command('Digit1');command('Enter');assert.deepEqual(outfit,footballLook)
+ console.log('Su-57 purchase, flight, landing, separate jet ownership and football kit passed')
+}
+{
+ const previous=player
+ money=250;command('Digit3');assert.equal(jetIndex,2)
+ command('ArrowRight');assert.equal(jetIndex,3)
+ command('ArrowRight');assert.equal(jetIndex,4)
+ command('ArrowRight');assert.equal(jetIndex,0)
+ command('ArrowLeft');assert.equal(jetIndex,4)
+ command('ArrowLeft');assert.equal(jetIndex,3)
+ command('ArrowLeft');assert.equal(jetIndex,2)
+ command('Enter');assert.equal(player.engines.length,6)
+ assert.equal(money,0);assert(JSON.parse(localStorage['port-sol-1']).gear.an225)
+ assert(player.ramp.visible&&player.hinge.rotation.x>1.5)
+ const lastPallet=player.loads[2]
+ assert(lastPallet.position.z< -20)
+ command('KeyE')
+ for(let i=0;i<300;i++)flyJet(.01)
+ assert(lastPallet.position.y>.3&&player.v===0)
+ for(let i=0;i<400;i++)flyJet(.01)
+ assert.equal(player.cargo,3)
+ assert(!player.ramp.visible&&player.hinge.rotation.x===0&&lastPallet.parent===player.freight)
+ command('KeyH');follow(.01);hud();assert(player.holdView);command('KeyH')
+ keys.KeyW=true
+ for(let j=0;j<2100;j++)flyJet(.01)
+ keys.KeyW=false
+ assert.equal(player.v,190);assert(player.alt>40)
+ command('KeyE');assert.equal(player.cargo,2);assert.equal(freightDrops.length,1)
+ assert(freightDrops[0].pallet===lastPallet)
+ for(let j=0;j<600;j++)fallCargo(.1)
+ assert.equal(freightDrops.length,0)
+ command('KeyL')
+ for(let j=0;j<7000&&player.phase!=='Parked';j++)flyJet(.01)
+ assert.equal(player.cargo,2)
+ command('KeyE');for(let j=0;j<700;j++)flyJet(.01)
+ assert.equal(player.cargo,0);assert(player.loads.every(p=>p.position.z< -16))
+ const plane=player
+ command('KeyF');assert(player===previous)
+ assert(plane.delivery.parent===scene&&plane.delivery.children.length===2)
+ command('Digit3');command('KeyQ')
+ assert(player.transport&&player.loads[0]===previous.g&&!cars.includes(previous))
+ keys.KeyW=true
+ for(let j=0;j<2000;j++)flyJet(.01)
+ keys.KeyW=false
+ assert.equal(player.phase,'Flight');assert.equal(player.cargo,1)
+ command('KeyE');assert.equal(player.cargo,1)
+ command('Digit5')
+ for(let j=0;j<7000&&player.phase!=='Parked';j++)flyJet(.01)
+ command('KeyF');assert(player===activeJet)
+ command('KeyE');for(let j=0;j<700;j++)flyJet(.01)
+ const delivered=player.z-19.5
+ command('KeyF');assert(player===previous&&player.g.parent===scene&&player.g.scale.x===1)
+ assert.equal(player.z,delivered);assert.equal(cars.filter(c=>c===previous).length,1)
+ assert(onIsland(player));command('Digit5');assert(!onIsland(player))
+ console.log('An-225 flight, cargo drop, landing and return passed')
+}
+for(const id of [24,25,26,27]){
+ money=250;shopIndex=id;shop();buy()
+ assert.equal(player.id,id);assert.equal(money,250-models[id].price)
+ assert.equal(player.wheels.length,id===24?2:4)
+ sync(player,.01);if(id===24||id===25)assert(player.racer.visible)
+ assert.equal(JSON.parse(localStorage['port-sol-1']).owned[id],tint)
+ if(id===24){
+  keys.KeyD=true;player.v=10;drive(player,.01);keys.KeyD=false
+  assert(player.bank<0&&Number.isFinite(player.bank))
+  player.v=player.bank=0
+ }
+ speedStrip();keys.KeyW=true
+ for(let i=0;i<2200&&player.v<player.spec.speed;i++)drive(player,.005)
+ assert.equal(player.v,player.spec.speed);assert(Number.isFinite(player.bank||0))
+ if(id===27){
+  assert.equal(Math.round(player.v*3.6),341)
+  assert(Number.isFinite(player.rpm))
+  sync(player,.1);assert.equal(player.airBrake.rotation.x,-.22)
+  player.acc=-10;sync(player,.3);assert.equal(player.airBrake.rotation.x,-.98)
+  assert.equal(abs(displayCar(id).getObjectByName('airBrake').rotation.x),0)
+ }
+ keys.KeyW=false;keys.KeyS=true
+ for(let j=0;j<2000&&player.v>0;j++)drive(player,.005)
+ keys.KeyS=false
+ assert(!player.damage&&player.v<=0)
+ if(id===27){sync(player,.4);assert.equal(abs(player.airBrake.rotation.x),0)}
+ visitGarage();switchCar();assert.equal(player.id,id)
+ console.log(player.spec.name,'purchase, driving and garage passed')
+}
+{
+ const car=player,before=money
+ command('Digit4');assert.equal(mode,'solar')
+ for(const [x,y] of scanPoints){
+  Object.assign(solarPass,{x,y})
+  for(let i=0;i<14;i++)solarFrame(.1)
+ }
+ assert.equal(money,before+150)
+ command('KeyF');assert(!mode&&player===car)
+ assert.equal(islandX,-920-2000)
+ assert.equal(east-46-islandX,4346)
+ assert(ocean.position.x-ocean.scale.x/2<islandX-1200&&ocean.position.x+ocean.scale.x/2>=west-95)
+ assert.equal(district(-920,46),'Open Water')
+ assert(hangars.every(b=>b.x===islandX+86))
+ command('Digit5');assert(onIsland(player)&&!loose(player.x,player.z)&&!skyFloor(player.x,player.z))
+ softEdge(player,.01);assert(onIsland(player))
+ atlas();command('KeyN');command('Digit5');assert(!onIsland(player))
+ for(const key of ['Digit5','KeyL']){
+  command('Digit1');assert.equal(player.island,key==='KeyL')
+  keys.KeyW=true
+  for(let i=0;i<600;i++)flyJet(.01)
+  keys.KeyW=false
+  command(key);assert.equal(player.phase,'Approach');assert(player.length>4346)
+  for(let i=0;i<8000&&player.phase!=='Parked';i++)flyJet(.01)
+  assert.equal(player.phase,'Parked');command('KeyF')
+  assert(player===foot&&onIsland(player)===(key==='Digit5'))
+ }
+ console.log('Parker solar survey and Palm Key round trip passed')
+}
+{
+ money=250;command('Digit6');assert.equal(jetIndex,3);command('Enter')
+ assert(player.spec.bomber&&JSON.parse(localStorage['port-sol-1']).gear.spirit)
+ assert.equal(money,0);command('KeyQ');assert.equal(player.rounds,6)
+ keys.KeyW=true;for(let i=0;i<750;i++)flyJet(.01)
+ keys.KeyW=false;assert(player.alt>40);assert.equal(player.phase,'Flight')
+ command('KeyE');assert.equal(player.rounds,6)
+ command('KeyQ');command('KeyQ');assert.equal(player.rounds,5)
+ assert.equal(bombs.length,1)
+ keys.KeyB=true;follow(.01);assert(cam.position.distanceTo(bombs[0].body.position)<40);keys.KeyB=false
+ for(let i=0;i<400;i++)updateBombs(.01)
+ assert(bombs[0].time>0&&bombs[0].puffs.length>0)
+ for(let i=0;i<850;i++)updateBombs(.01)
+ assert.equal(bombs.length,0)
+ command('KeyL')
+ for(let i=0;i<8000&&player.phase!=='Parked';i++)flyJet(.01)
+ assert.equal(player.phase,'Parked');command('KeyF')
+ assert(player===foot)
+ console.log('B-2 purchase, takeoff, Q bomb release and blast and landing passed')
+}
+{
+ money=250;command('Digit7');assert.equal(jetIndex,4);command('Enter')
+ assert.equal(money,25);assert.equal(player.spec.key,'starfighter')
+ assert(JSON.parse(localStorage['port-sol-1']).gear.starfighter)
+ keys.KeyW=true
+ for(let i=0;i<900;i++)flyJet(.01)
+ assert.equal(player.phase,'Flight');assert.equal(player.v,260)
+ assert(player.alt>100&&player.wheels.scale.y<.03&&player.plume.visible)
+ keys.KeyW=false;command('Digit5')
+ for(let i=0;i<8000&&player.phase!=='Parked';i++)flyJet(.01)
+ assert.equal(player.phase,'Parked');command('KeyR');assert(hangars[4].stored)
+ updateDoors(2);updateDoors(4);command('KeyE')
+ assert(player.island&&player.spec.key==='starfighter'&&!hangars[4].stored)
+ command('KeyF')
+ console.log('F-104 purchase, top speed, landing and H05 pickup passed')
+}
+{
+ command('Digit1');keys.KeyW=true
+ for(let i=0;i<600;i++)flyJet(.01)
+ keys.KeyW=false;command('Digit5')
+ for(let i=0;i<8000&&player.phase!=='Parked';i++)flyJet(.01)
+ command('KeyR')
+ assert(player===foot&&hangars[0].tow&&hangars[0].stored)
+ for(let i=0;i<520;i++)updateDoors(.01)
+ assert(!hangars[0].tow)
+ for(const b of hangars){
+  Object.assign(foot,{x:b.x-12,z:b.z});updateDoors(2)
+  assert.equal(nearbyHangar(),b)
+  assert(b.open===1&&b.gate.down&&!pushBox(b.x,b.z,.35,b.gate))
+  if(!b.stored)command('KeyE')
+  assert(b.stored&&!b.hull.down&&!b.wings.down)
+  const plane=aircraftModel(b.i)
+  assert(plane.g.visible&&plane.g.position.x===b.x+19)
+  assert.equal(plane.g.position.z,b.z)
+  assert(b.wings.d<b.gate.d)
+  foot.x=islandX;updateDoors(2)
+  assert(!b.gate.down&&pushBox(b.x,b.z,.35,b.gate))
+ }
+ const saved=JSON.parse(localStorage['port-sol-1']).hangars
+ assert.deepEqual(saved,aircraft.map(a=>a.key))
+ for(const b of hangars)setStored(b,false)
+ restoreHangars(saved)
+ assert(hangars.every(b=>b.stored))
+ for(const b of hangars){
+  Object.assign(foot,{x:b.x-10,z:b.z});updateDoors(2);command('KeyE')
+  assert(player===aircraftModel(b.i)&&player.island&&!b.stored&&b.hull.down)
+  command('KeyF');assert(player===foot)
+ }
+ assert.deepEqual(JSON.parse(localStorage['port-sol-1']).hangars,[])
+ console.log('Palm Key doors, towing, five stored aircraft, reload and retrieval passed')
+}
+{
+ const tree=poles.find(p=>!p.down&&p.tree&&onIsland(p))
+ const drop={body:group(scene,tree.x,.12,tree.z)}
+ detonate(drop)
+ assert(tree.down&&drop.puffs.length)
+ drop.body.removeFromParent()
+}
+{
+ command('Digit8')
+ assert.equal(district(player.x,player.z),'Palm Key City')
+ assert(!loose(player.x,player.z))
+ assert.equal(cityStops.length,5)
+ assert(cityStops.every(s=>s.block&&s.marker))
+ assert(people.some(p=>p.promenade)&&cars.some(c=>onIsland(c)&&c.mode==='traffic'))
+ command('KeyQ');assert.equal(sites[destination],cityStops[1])
+ const tune=cityStops[0]
+ Object.assign(player,{x:tune.x,z:tune.z,v:0})
+ delete gear.steering
+ money=84;command('KeyE');assert.equal(mode,'upgrade')
+ partIndex=workshopParts.findIndex(p=>p.id==='steering')
+ command('Enter');assert(!gear.steering&&money===84)
+ money=100;command('Enter');command('Enter')
+ assert(gear.steering&&money===15&&JSON.parse(localStorage['port-sol-1']).gear.steering)
+ command('Escape');command('Digit9');assert.equal(mode,'upgrade');command('Escape')
+ Object.assign(player,{x:cityStops[1].x,z:cityStops[1].z})
+ money=250;command('KeyE');assert.equal(mode,'shop')
+ shopIndex=0;command('Enter');assert(onIsland(player))
+ command('Digit5');assert(!onIsland(player))
+ console.log('Palm Key City services, shop, receipts and island delivery passed')
 }
 console.log('All game checks passed')
 JS

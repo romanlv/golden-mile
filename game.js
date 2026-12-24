@@ -132,7 +132,11 @@ asphalt.onBeforeCompile=s=>{
 }
 const west=-pitch,east=16*pitch,north=-11*pitch,south=12*pitch
 const ground=box(scene,asphalt,(east+west)/2,-.06,46,east-west+190,.12,south-north+190);ground.castShadow=false
-const ocean=box(scene,std(0x135168,.23,.35),west-425,-.55,45,680,.4,south-north+950);ocean.castShadow=false
+const islandX=-2920
+function onIsland(a){return shoreRadius(a.x,a.z)<320}
+function shoreRadius(x,z){return hypot(x-islandX,z-clamp(z,-520,612))}
+const oceanWest=islandX-1757,oceanEast=west-85
+const ocean=box(scene,std(0x135168,.23,.35),(oceanWest+oceanEast)/2,-.55,45,oceanEast-oceanWest,.4,south-north+2300);ocean.castShadow=false
 function reflection(){
  eye.copy(cam);eye.position.y*=-1
  let d=cam.getWorldDirection(V());d.y*=-1;eye.up.set(0,-1,0);eye.lookAt(d.add(eye.position));eye.updateMatrixWorld()
@@ -289,6 +293,8 @@ function plant(x,z,r){
  soil.get(key).push({x,z,r})
 }
 function loose(x,z){
+ if(abs(z-30)<374&&abs(x-islandX+134)<91||abs(z-210)<8&&abs(x-islandX)<45)return 0
+ if(x<islandX+320)return (abs(x-islandX)<18&&abs(z-46)<710)||(abs(x-islandX-69)<57&&abs(z+10)<248)?0:1
  if(x<west-13.5||x>east+13.5||z<north-13.5||z>south+13.5)return 1
  const plots=soil.get(blockKey(x,z))
  if(plots)for(let b of plots)if(abs(x-b.x)<b.r&&abs(z-b.z)<b.r)return 1
@@ -385,6 +391,8 @@ const rotors=[]
 const airportBlue=std(0x275573,.43,.34),tile=std(0x94482d),bark=std(0x573831)
 const midrise=std(0xc3b9ac)
 function district(x,z){
+ if(shoreRadius(x,z)<320)return x<islandX-40?'Palm Key City':'Palm Key Airport'
+ if(x<west-95)return 'Open Water'
  if(x>east-180)return 'East Airfield'
  if(x< -16)return 'Dune Beach'
  if(z< -552)return 'Evergreen'
@@ -622,16 +630,24 @@ for(let side of [-1,1]){
  box(motorHall,steel,side*17.5,2.8,-25.34,17,5.1,.07)
  for(let j=0;j<12;j++)box(motorHall,0x626874,side*17.5,.5+j*.4,-25.41,17,.06,.09)
  box(motorHall,goldStrip,side*26.64,1.42,0,.09,.22,50)
- for(let j=0;j<8;j++){
-  const z=-19.25+j*5.5,num=bays.length+1
+ for(let j=0;j<11;j++){
+  const z=-21.5+j*4.3,num=bays.length+1
   bays.push({x:46+side*20,z:506+z,h:-side*PI/2})
-  box(motorHall,0x424952,side*20,.026,z,10,.012,5.25)
-  box(motorHall,white,side*20,.038,z-2.66,10,.012,.09)
+  box(motorHall,0x424952,side*20,.026,z,10,.012,4.16)
+  box(motorHall,white,side*20,.038,z-2.15,10,.012,.09)
   box(motorHall,yellow,side*24,.13,z,.28,.19,2.6)
   box(motorHall,lamps,side*19,7.68,z,13,.09,.17)
   box(motorHall,lamps,side*6,7.68,z,9,.09,.17)
-  label(decor,num===16?'GUEST':String(num).padStart(2,'0'),46+side*26.62,3.05,506+z,2.46,1.45,-side*PI/2,'#ffcd66','#202733')
+  label(decor,String(num).padStart(2,'0'),46+side*26.62,3.05,506+z,2.46,1.45,-side*PI/2,'#ffcd66','#202733')
  }
+}
+// Keep the rear guest space independent of the numbered collection.
+const rearBays=[7.2,-7.2,12,-12,2.4,-2.4]
+for(const x of rearBays){
+ bays.push({x:46+x,z:526,h:0})
+ box(motorHall,0x424952,x,.026,20,4.3,.012,9)
+ for(const side of [-1,1])box(motorHall,white,x+side*2.15,.038,20,.09,.012,9)
+ label(decor,x!==rearBays.at(-1)?String(bays.length):'GUEST',46+x,1.91,530.62,2.46,1.1,PI,'#ffcd66','#202733')
 }
 // Individual horizontal sections follow the overhead tracks.
 const shutter=group(world,46,0,481)
@@ -644,6 +660,7 @@ for(let i=0;i<10;i++){
  if(i===4)for(let k=-3;k<=3;k++)box(slat,shopGlass,k*2.1,0,-.09,1.7,.34,.05)
 }
 function updateDoors(dt){
+ updateHangars(dt)
  for(const h of houses){
   const near=h===houses[0]?player===foot&&distance(h,foot)<5:
    h.resident&&!h.resident.inside&&distance(h,h.resident)<2.9
@@ -851,7 +868,8 @@ function showPole(p,visible){
  }
 }
 // Share the standing meshes. The falling copy keeps the same size and yaw.
-const plantPalm=poleType('palm',palm,palms.length,11)
+const islandPalmsPerSide=38
+const plantPalm=poleType('palm',palm,palms.length+2*islandPalmsPerSide,11)
 for(const [x,z] of palms){
  const yaw=rand()*6.28,size=.74+rand()*.55,r=.23*size
  plantPalm(x,z,yaw,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
@@ -995,8 +1013,190 @@ function updatePoles(dt){
   }
  }
 }
+const cityLanes=[-194,-126,-58],cityStreets=Array.from({length:9},(_,i)=>-330+90*i)
+const cityStops=[
+ {type:'Upgrade',name:'Key Performance',color:'#ffbf49',z:165},
+ {type:'Motors',name:'Palm Motors',color:'#ce9dff',z:75},
+ {type:'Store',name:'Island Supply',color:'#ff87b8',z:-15},
+ {type:'Fuel',name:'Key Fuel',color:'#ff9950',z:-105},
+ {type:'Repair',name:'Reef Auto',color:'#56ddff',z:255}
+]
+const cityLights=[]
+function cityRoads(draw){
+ for(const x of cityLanes)draw(x,30,18,738)
+ for(const z of cityStreets)draw(-126,z,154,18)
+ draw(-38,210,42,16);draw(32,210,30,16)
+}
+function buildPalmCity(){
+ const previous=seed
+ seed=4108
+ const X=islandX,paving=std(0x393e4b,.58,.14),cream=0xfff3d1,teal=0x18bba9
+ const slab=(m,x,z,w,d,y)=>box(roads,m,X+x,y-.01,z,w,.02,d)
+ slab(0xbcac98,-126,30,166,746,.003)
+ cityRoads((x,z,w,d)=>slab(paving,x,z,w,d,.019))
+ for(const x of cityLanes)for(let i=0;i<8;i++){
+  const z=cityStreets[i]+45
+  for(const s of [-1,1]){
+   slab(yellow,x+s*.16,z,.09,66,.032)
+   slab(cream,x+s*8,z,.16,69,.032)
+   for(let k=-3;k<=3;k++)slab(cream,x+k*2,z+s*34,1.12,2.8,.034)
+   const px=X+x-9.5,pz=z+s*24
+   cyl(town,steel,px,3.6,pz,.11,7.2)
+   box(town,steel,px+1.3,7.2,pz,2.8,.18,.34)
+   box(town,lamps,px+2.1,7.06,pz,1.3,.14,.32)
+   cityLights.push({x:px+2.1,y:6.9,z:pz,color:0xffe8c5,power:146})
+  }
+ }
+ for(const z of cityStreets)for(const x of [-160,-92]){
+  for(let j=-2;j<=2;j++)slab(cream,x+j*9,z,4,.18,.032)
+ }
+ for(let i=0;i<8;i++){
+  const z=cityStreets[i]+45,site=cityStops.find(s=>s.z===z)
+  if(site){
+   site.x=X-114
+   sites.push(site);venue(site)
+   slab(paving,-114,z,8,32,.025)
+   if(site.type==='Upgrade'){
+    for(const d of [-1,1])box(town,lamps,X-109,2.1,z+d*10,.35,4.2,.32)
+    label(decor,'UPGRADES',X-100,8.6,z+15.7,16,3.3,0,'#141623','#ffc34e')
+    box(town,steel,X-100,8.6,z+15.4,16,3.4,.44)
+   }
+  }else{
+   building(X-92,z-15,34,25,17+i*2)
+   building(X-92,z+16,32,25,31-i*2)
+  }
+  const h=[19,32,48,64,90,53,37,22][i]
+  building(X-160,z-13,32,30,h)
+  building(X-160,z+18,36,22,13+i%3*9)
+  for(let j=0;j<3;j++)box(town,j===1?aqua:lamps,X-160,h+3-j*.48,z-13,32.4,.13,30.4)
+  if(i===4){
+   cyl(town,steel,X-160,h+13,z-13,.32,22)
+   cyl(town,pink,X-160,h+24,z-13,.55,1)
+   label(decor,'PALM KEY',X-143.5,h-2,z-13,24,4,PI/2,'#ffebbf','#195468')
+  }
+ }
+ for(const d of [-1,1]){
+  box(town,teal,X-45,3.6,210+d*8.6,.76,7.2,.76)
+  solid(X-45,210+d*8.6,.76,.76,7.2)
+ }
+ box(town,teal,X-45,7.5,210,.85,2.3,18)
+ label(decor,'PALM KEY CITY',X-44.5,7.5,210,17.6,2.14,PI/2,'#fff8ce','#12676a')
+ label(decor,'AIRPORT',X-45.5,7.5,210,17.6,2.14,-PI/2)
+ slab(0xdcc6ab,-217,30,15,745,.05)
+ for(let i=0;i<30;i++){
+  const z=-328+i*25
+  box(town,white,X-224,.41,z,.2,.82,25)
+  box(town,lamps,X-224,.87,z,.28,.12,25)
+  box(town,steel,X-219,.37,z,.69,.52,2.8)
+  box(town,0xa65d3b,X-219,.68,z,.89,.14,3)
+ }
+ seed=previous
+}
+buildPalmCity()
 for(const root of [town,decor,arena])registerScenery(root)
 bake(roads);bake(town)
+// Palm Key uses the same rounded coastline for rendering, maps and driving limits.
+const aircraft=[
+ {key:'falcon',name:'F-16 Fighting Falcon',short:'F-16',price:200,speed:196},
+ {key:'su57',name:'Sukhoi Su-57',short:'Su-57',price:250,speed:235},
+ {key:'an225',name:'Antonov An-225',short:'An-225',price:250,speed:190,cargo:true},
+ {key:'spirit',name:'B-2 Spirit',short:'B-2',price:250,speed:211,bomber:true},
+ {key:'starfighter',name:'Lockheed F-104 Starfighter',short:'F-104',price:225,speed:260}
+]
+const jetKeys=['Digit1','Digit2','Digit3','Digit6','Digit7']
+const jetShortcut=index=>jetKeys[index].slice(-1)
+const airport=group(world),hangars=[]
+function buildAirport(){
+ const g=airport,X=islandX,white=0xfff4d9,blue=0x18334b,gold=0xff993a
+ const glass=std(0x2386a5,.18,.4),lamp=flat(0xa3faff),red=flat(0xff3930)
+ for(const [r,y,color] of [[286,-.24,0x209b9d],[260,-.056,0xeacf97],[225,-.025,0x729858]]){
+  const outline=new T.Shape()
+  for(let i=0;i<=32;i++){
+   const a=i*PI/32
+   if(!i)outline.moveTo(r,612)
+   else outline.lineTo(r*cos(a),612+r*sin(a))
+  }
+  for(let i=0;i<=32;i++)outline.lineTo(-r*cos(i*PI/32),-520-r*sin(i*PI/32))
+  mesh(g,new T.ShapeGeometry(outline),color,X,y,92).rotation.x=-PI/2
+ }
+ const slab=(m,x,z,w,d,y=0)=>box(g,m,X+x,y-.025,z,w,.05,d)
+ slab(0x70777a,69,-10,114,496,-.01)
+ slab(0x343b46,0,46,36,1420)
+ for(let z=-594;z<=686;z+=32)slab(white,0,z,.66,15,.012)
+ for(const side of [-1,1]){
+  slab(white,side*16,46,.26,1410,.012)
+  for(let z=-654;z<=746;z+=20)box(g,lamp,X+side*17,.17,z,.45,.34,.65)
+  for(let i=-5;i<=5;i++){
+   slab(white,i*2.7,46+side*680,1.4,22,.012)
+   box(g,red,X+i*3,.15,46+side*706,.5,.3,.5)
+  }
+  for(let j=0;j<4;j++)slab(white,side*10,46+side*(592-36*j),3,16,.012)
+ }
+ slab(gold,43,-10,.27,490,.01)
+ for(let z=50;z<=210;z+=40)slab(gold,65,z,44,.24,.01)
+ for(let i=0;i<aircraft.length;i++){
+  const z=-15-i*52,x=X+86
+  slab(gold,78,z,70,.25,.014)
+  box(g,blue,X+105,12,z,40,1,51)
+  box(g,white,X+123.6,5.8,z,.8,11.6,50)
+  solid(X+123.6,z,.8,50,13)
+  for(const side of [-1,1]){
+   box(g,white,X+105,5.8,z+side*24.6,38,11.6,.8)
+   solid(X+105,z+side*24.6,38,.8,13)
+   box(g,blue,x,5.8,z+side*23.5,1,11.6,2)
+   solid(x,z+side*23.5,1,2,13)
+   slab(gold,104,z+side*21,34,.18,.013)
+   for(let j=0;j<5;j++){
+    box(g,blue,X+89+j*8,5.65,z+side*24,.38,11.3,.46)
+    box(g,lamp,X+89+j*8,11.41,z+side*10,.26,.15,13)
+   }
+  }
+  box(g,blue,x,10.8,z,1,2.2,48)
+  label(g,'H0'+(i+1)+'  /  '+aircraft[i].short,x-.6,10.8,z,18,2,-PI/2)
+  const door=group(world,x,0,z)
+  for(let j=0;j<10;j++){
+   const slat=group(door,0,j+.5)
+   box(slat,0x52657a,0,0,0,.28,.995,45)
+   box(slat,j?blue:gold,-.16,-.44,0,.09,.105,45)
+   if(j===4)for(let k=-5;k<=5;k++)box(slat,glass,-.16,0,k*3.9,.12,.59,3.45)
+  }
+  const gate={x,z,w:.16,d:22.5,top:10}
+  const hull={x:X+105,z,w:[7.5,8,12.6,8,8.6][i],d:i===2?1.7:1.1,top:4,down:true}
+  const wings={x:X+107,z,w:2.1,d:[4.9,6.7,13.4,21.5,3.65][i],top:3,down:true}
+  colliders.push(gate,hull,wings)
+  hangars.push({i,x,z,door,gate,hull,wings,open:0,stored:false,tow:0})
+ }
+ // Glazed departures hall and cantilevered shade canopy.
+ box(g,glass,X+100,5,97,32,10,76)
+ solid(X+100,97,32,76,12)
+ for(let z=59;z<=135;z+=4)box(g,white,X+83.8,5,z,.5,10,.38)
+ for(let x=84;x<=116;x+=4)box(g,white,X+x,5,135,.4,10,.4)
+ box(g,blue,X+98,10,97,40,1,81)
+ box(g,gold,X+97.8,10.65,97,41,.4,82)
+ box(g,white,X+81,4,97,9,.4,78)
+ label(g,'PALM KEY  /  DEPARTURES',X+77.8,9.5,97,45,4,-PI/2)
+ label(g,'PALM KEY',X+98,8,137.6,23,4)
+ const x=X+77,z=30
+ solid(x,z,8,8,43)
+ cyl(g,white,x,14,z,4,28,12,2.6)
+ for(const y of [6,10,14])cyl(g,gold,x,y,z,4-y*.05+.05,1.4,12)
+ cyl(g,blue,x,28,z,3,4,12,8)
+ cyl(g,glass,x,32,z,7,4,12,8)
+ cyl(g,white,x,34.4,z,8.8,.9)
+ cyl(g,blue,x,38,z,.24,8)
+ cyl(g,red,x,42,z,.55,1)
+ for(let i=0;i<12;i++){
+  const a=i*PI/6
+  rod(g,blue,V(x+7*cos(a),30,z+7*sin(a)),V(x+8*cos(a),34,z+8*sin(a)),.14)
+ }
+ for(const side of [-1,1])for(let j=0;j<islandPalmsPerSide;j++){
+  const size=.85+.33*sin(j*9),r=.23*size
+  plantPalm(X+(side<0?-212:175+29*sin(j*12.1)),j*31-528,j,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
+ }
+ registerScenery(g);bake(g)
+}
+buildAirport()
+
 const paneMap=texture(256,256,c=>{
  const tint=c.createLinearGradient(0,0,0,256)
  tint.addColorStop(0,'#275578');tint.addColorStop(.56,'#98e4f4');tint.addColorStop(1,'#396485')
@@ -1043,10 +1243,22 @@ const models=[
  {name:'Ferrari 458 Italia',price:235,speed:89,power:18,grip:12.8,width:.985,length:2.265,height:1.215},
  {name:'Ford Mustang GT',price:145,speed:70,power:14,grip:9.4,width:.96,length:2.4,height:1.39},
  {name:'Ford F-150',price:95,speed:49,power:10,grip:7.6,width:1.05,length:2.79,height:1.93},
- {name:'McLaren Speedtail',price:250,speed:500/3.6,power:29,grip:15,width:1.04,length:2.57,height:1.16},
+ {name:'McLaren Speedtail',price:250,speed:367/3.6,power:29,grip:15,width:1.04,length:2.57,height:1.16},
  {name:'BMW M5',price:175,speed:85,power:16,grip:11,width:1,length:2.51,height:1.48},
  {name:'Tesla Roadster',price:195,speed:111,power:25,grip:13,width:1.02,length:2.28,height:1.21},
- {name:'Pagani Zonda R',price:250,speed:1000/3.6,power:64,grip:17,width:1.04,length:2.445,height:1.15,wing:true}
+ {name:'Pagani Zonda R',price:250,speed:1000/3.6,power:64,grip:17,width:1.04,length:2.445,height:1.15,wing:true},
+ {name:'GMC Yukon',price:135,speed:50,power:11,grip:7.7,width:1.045,length:2.67,height:1.94,hatch:true},
+ {name:'Subaru Outback',price:85,speed:52,power:9,grip:9.7,width:.94,length:2.435,height:1.63,hatch:true},
+ {name:'Mazda CX-5',price:90,speed:54,power:10,grip:10,width:.925,length:2.29,height:1.68,hatch:true},
+ {name:'Mercedes-Benz GLS 450',price:210,speed:68,power:14,grip:10.3,width:1.015,length:2.605,height:1.84,hatch:true},
+ {name:'Bugatti Chiron',price:250,speed:420/3.6,power:24,grip:14,width:1.02,length:2.27,height:1.21},
+ {name:'Honda Civic',price:60,speed:52,power:8,grip:9.5,width:.9,length:2.335,height:1.42},
+ {name:'ThrustSSC',price:250,speed:1228/3.6,power:76,grip:13,width:1.14,length:3.55,height:1.37},
+ {name:'Yangwang U9 Xtreme',price:250,speed:496/3.6,power:31,grip:16,width:1.035,length:2.49,height:1.29},
+ {name:'Honda CBR1000RR-R',price:70,speed:299/3.6,power:17,grip:12,width:.42,length:1.12,height:1.55,bike:true},
+ {name:'Ferrari SF-24',price:225,speed:355/3.6,power:25,grip:20,width:1,length:2.69,height:1.13,formula:true},
+ {name:'Rolls-Royce Phantom',price:240,speed:250/3.6,power:11,grip:9.8,width:1.01,length:2.88,height:1.65,phantom:true},
+ {name:'McLaren 720S',price:250,speed:341/3.6,power:18,grip:15,width:.965,length:2.272,height:1.196,mclaren720:true}
 ]
 const showroom=models.map((_,i)=>i).filter(i=>i!==7).sort((a,b)=>models[a].price-models[b].price)
 function surface(g,m,rows){
@@ -1077,7 +1289,7 @@ for(let i=0;i<24;i++){
 bake(wheel);wheel.removeFromParent()
 const alloys={}
 for(let id=0;id<models.length;id++){
- const w=group(scene),spokes=[8,10,5,5,5,10,7,6,5,5,5,6,7,5,10,10][id]
+ const w=group(scene),spokes=[8,10,5,5,5,10,7,6,5,5,5,6,7,5,10,10,6,5,10,5,8,5,12,7,6,10,20,5][id]
  axle(w,rubber,0,.348,.225)
  for(const side of [-1,1])mesh(w,new T.TorusGeometry(.316,.034,6,36),rubber,side*.107,0,0).rotation.y=PI/2
  axle(w,black,.136,id===11?.213:.282,.023)
@@ -1085,15 +1297,28 @@ for(let id=0;id<models.length;id++){
  mesh(w,new T.TorusGeometry(.246,.012,6,36),silver,.158,0,0).rotation.y=PI/2
  for(let i=0;i<spokes;i++){
   const a=i*PI*2/spokes
-  for(let j of ([2,3,4,8,10,13].includes(id)?[-1,1]:[0])){
-   const m=id===15?0xcfa456:[3,7,8,11].includes(id)?rim:silver
+  for(let j of ([2,3,4,8,10,13,16,17,19,21,23,27].includes(id)?[-1,1]:[0])){
+   const m=id===15?0xcfa456:[3,7,8,11,27].includes(id)?rim:silver
    rod(w,m,V(.185,.046*cos(a),.046*sin(a)),V(.17,.262*cos(a+.225*j),.262*sin(a+.225*j)),id===11?.041:.024,6,.015)
   }
   axle(w,silver,.2,.011,.021).position.set(.2,.038*cos(a),.038*sin(a))
  }
+ if(models[id].bike){
+  axle(w,rim,-.145,.214,.02)
+  mesh(w,new T.TorusGeometry(.246,.012,6,36),silver,-.158,0,0).rotation.y=PI/2
+  for(let i=0;i<spokes;i++){
+   const a=i*PI*2/spokes
+   rod(w,silver,V(-.185,0,0),V(-.17,.262*cos(a),.262*sin(a)),.021)
+  }
+ }
  axle(w,black,.181,.055,.03)
  axle(w,id===9?0xfdbd23:rim,.2,.028,.012)
  for(let r of [.267,.309,.33])mesh(w,new T.TorusGeometry(r,.008,6,40),r===.267?rim:rubber,.147,0,0).rotation.y=PI/2
+ if(models[id].phantom){
+  axle(w,silver,.194,.154,.024)
+  axle(w,black,.211,.071,.016)
+  mesh(w,new T.TorusGeometry(.291,.008,6,40),white,.145,0,0).rotation.y=PI/2
+ }
  bake(w);w.removeFromParent();alloys[id]=w
 }
 const plateMat=new T.MeshBasicMaterial({map:texture(384,100,c=>{
@@ -1242,8 +1467,81 @@ const profiles=[
  [-.65,-.13,.10,.83,.504,.48,.41],
  [-.49,-.16,.36,.72,.661,.76,.17],
  [-.62,-.13,.21,.75,.56,.49,.36],
- [-.55,-.17,.12,.52,.485,.45,.37]
+ [-.55,-.17,.12,.52,.485,.45,.37],
+ [-.49,-.26,.84,.975,.779,1.19,.09],
+ [-.54,-.21,.69,.96,.723,.81,.17],
+ [-.46,-.14,.56,.93,.695,.86,.21],
+ [-.48,-.21,.74,.97,.746,1.04,.13],
+ [-.58,-.18,.23,.64,.578,.54,.21],
+ [-.54,-.18,.35,.805,.671,.735,.165],
+ null, // ThrustSSC uses its own body mesh.
+ [-.606,-.169,.237,.699,.563,.499,.253],
+ null,null, // Motorcycle and single-seater have dedicated bodies.
+ [-.395,-.19,.47,.797,.734,1.02,.074],
+ [-.585,-.145,.21,.655,.565,.473,.286]
 ]
+// Four family vehicles share the wagon shell but have individual trim and lamps.
+function wagonTrim(g,id,W,L,B,H,paint){
+ const yukon=id===16,outback=id===17,mazda=id===18,gls=id===19
+ const y=B-(yukon?.31:.29),width=yukon?1.28:gls?1.19:mazda?1.13:.94
+ const h=yukon?.59:gls?.49:mazda?.48:.39
+ const front=-L-.058
+ box(g,paint,0,(B+.21)/2,-L+.085,W*1.78,B-.24,.24,.102)
+ box(g,silver,0,y,front,width,h,.098,.048)
+ box(g,grille,0,y+.009,front-.036,width-.072,h-.073,.068,.033)
+ if(yukon||gls||outback){
+  const n=gls?2:outback?3:5
+  for(let i=0;i<n;i++)box(g,outback?rim:silver,0,y+(i-(n-1)/2)*(gls?.152:.087),front-.078,width-.094,gls?.055:.019,.021)
+ }
+ if(yukon)label(g,'GMC',0,y,front-.098,.38,.126,PI,'#ee2634','#17191d')
+ else if(gls){
+  cyl(g,black,0,y,front-.094,.155,.03,32).rotation.x=PI/2
+  mesh(g,new T.TorusGeometry(.148,.012,6,36),silver,0,y,front-.114)
+  for(let i=0;i<3;i++)rod(g,silver,V(0,y,front-.12),V(.144*sin(i*PI*2/3),y+.144*cos(i*PI*2/3),front-.12),.013)
+ }else{
+  ell(g,silver,0,y,front-.082,.117,.079,.025)
+  ell(g,outback?0x123b81:black,0,y,front-.096,.102,.065,.021)
+  for(const d of [-1,1]){
+   if(mazda)rod(g,silver,V(0,y-.026,front-.121),V(d*.092,y+.036,front-.115),.011)
+   else for(let i=0;i<3;i++)ell(g,silver,(i-1)*.052,y+d*.022,front-.118,.012,.009,.005)
+  }
+ }
+ box(g,black,0,.34,-L,1.69,.19,.115,.045)
+ box(g,silver,0,.269,-L-.047,1.09,.043,.045,.019)
+ box(g,paint,0,(B+.24)/2,L-.095,W*1.77,B-.18,.29,.093)
+ box(g,black,0,.34,L-.017,W*1.8,.194,.21,.063)
+ box(g,silver,0,.299,L+.087,1.14,.048,.028)
+ box(g,black,0,.598,L+.057,.53,.174,.026,.012)
+ card(g,plateMat,0,.6,L+.073,.436,.119)
+ label(g,yukon?'Y U K O N':outback?'OUTBACK':mazda?'CX-5':'GLS 450',0,B-.105,L+.062,.41,.073,0,'#fafafa','#191d24')
+ box(g,paint,0,H-.046,profiles[id][2]*L,1.51,.07,.265,.032)
+ for(const d of [-1,1]){
+  const x=d*(width/2+.835)*.5,w=.89-width/2
+  box(g,black,x,B-.139,-L,w,yukon?.363:.158,.132,.049)
+  box(g,light,x,B-.085,-L-.07,w-.016,.031,.029,.012)
+  if(yukon){
+   box(g,light,d*.85,B-.228,-L-.071,.04,.307,.03)
+   box(g,light,x,B-.374,-L-.069,w,.034,.03)
+  }else{
+   ell(g,light,x,B-.15,-L-.072,.047,.039,.024)
+   rod(g,silver,V(d*width*.44,y-h*.43,front-.051),V(d*.798,B-.117,-L-.064),.015)
+  }
+  box(g,red,d*(yukon?.797:.61),B-.19,L+.064,yukon?.138:.44,yukon?.57:.118,.069,.028)
+  box(g,led,d*.667,B-.17,L+.103,.276,.028,.018)
+  if(mazda)mesh(g,new T.TorusGeometry(.069,.018,6,24),led,d*.694,B-.19,L+.104)
+  box(g,black,d*W*.975,.305,0,.099,.143,L*.86,.04)
+  box(g,silver,d*W*.995,.342,0,.066,.027,L*.83)
+  if(!mazda){
+   const a=-.41,b=profiles[id][2]*L-.15
+   rod(g,outback?black:silver,V(d*.65,H+.057,a),V(d*.65,H+.057,b),outback?.048:.029)
+   for(const t of [a,b])box(g,black,d*.65,H+.005,t,.078,.12,.191,.033)
+  }
+  if(outback||mazda)for(const end of [-1,1]){
+   const arch=mesh(g,new T.TorusGeometry(.409,outback?.047:.03,6,24,PI),black,d*W*.983,.35,end*L*.613)
+   arch.rotation.y=PI/2
+  }
+ }
+}
 function noseDetail(g,paint,id,W,L){
  const [, , , , ,top,sweep]=profiles[id]
  const sport=[4,5,6,8,9,12,14,15].includes(id)
@@ -1342,12 +1640,278 @@ function noseDetail(g,paint,id,W,L){
  }
 }
 const templates=[]
+function chironTrim(g,paint,L){
+ // Rounded horseshoe intake, quad LED clusters and a continuous tail lamp.
+ const z=-L-.039
+ box(g,black,0,.175,z,1.79,.072,.12,.033)
+ box(g,silver,0,.373,z,.452,.478,.172,.085)
+ box(g,grille,0,.371,z-.044,.407,.447,.135,.067)
+ ell(g,red,0,.525,z-.114,.047,.026,.009)
+ box(g,paint,0,.486,L-.117,1.72,.568,.31,.105)
+ box(g,grille,0,.536,L+.037,1.67,.347,.072,.035)
+ box(g,led,0,.607,L+.082,1.68,.035,.023,.011)
+ box(g,black,0,.239,L-.018,1.78,.178,.233,.052)
+ card(g,plateMat,0,.451,L+.078,.384,.108)
+ for(let i=-3;i<=3;i++)box(g,rim,i*.144,.81,1.715,.058,.058,.65,.02).rotation.x=.11
+ for(const d of [-1,1]){
+  box(g,grille,d*.552,.326,-L+.024,.553,.212,.156,.057)
+  const pod=group(g,d*.607,.535,-L+.035)
+  pod.rotation.y=-d*.25
+  box(pod,black,0,0,0,.466,.113,.139,.045)
+  for(let j=0;j<4;j++)box(pod,light,(j-1.5)*.106,0,-.069,.076,.054,.023,.01)
+  box(g,black,d*.937,.552,.68,.117,.52,.63,.058)
+  const curve=new T.CatmullRomCurve3([V(d*.6,1.16,.24),V(d*.84,.969,.795),V(d*.992,.645,.99),V(d*.996,.351,.795),V(d*.967,.242,.09),V(d*.939,.242,-.78)])
+  mesh(g,new T.TubeGeometry(curve,28,.024,7,false),silver)
+  for(const mat of [silver,black])cyl(g,mat,d*.31,.244,L+(mat===black?.117:.101),mat===black?.072:.089,.093,16).rotation.x=PI/2
+ }
+}
+function civicNose(g,L){
+ box(g,black,0,.64,-L-.008,1.405,.124,.089,.041)
+ box(g,grille,0,.347,-L-.02,1.02,.229,.069,.033)
+ box(g,rim,0,.21,-L-.021,1.41,.049,.076,.023)
+ for(const d of [-1,1]){
+  const lamp=group(g,d*.59,.653,-L+.014)
+  lamp.rotation.y=-d*.24;lamp.rotation.z=d*.109
+  box(lamp,black,0,0,0,.439,.117,.125,.046)
+  box(lamp,light,0,.025,-.067,.407,.022,.018,.008)
+  ell(lamp,light,d*.09,-.009,-.069,.054,.031,.013)
+  box(g,black,d*.651,.355,-L+.026,.176,.179,.144,.057)
+  box(g,silver,d*.035,.639,-L-.06,.012,.071,.013)
+ }
+ box(g,silver,0,.636,-L-.06,.07,.011,.013)
+}
+function u9Trim(g,paint,W,L){
+ const carbon=std(0x11151c,.38,.43)
+ const path=(mat,points,r)=>mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(points),18,r,6,false),mat)
+ box(g,carbon,0,.155,-L+.015,1.874,.081,.318,.038)
+ box(g,grille,0,.271,-L-.007,1.15,.192,.112,.051)
+ box(g,paint,0,.495,L-.113,1.745,.585,.276,.096)
+ box(g,carbon,0,.292,L-.022,1.78,.288,.257,.067)
+ box(g,carbon,0,.651,L+.028,1.716,.167,.098,.047)
+ box(g,led,0,.663,L+.083,1.605,.028,.021,.01)
+ card(g,plateMat,0,.428,L+.112,.415,.115)
+ for(let i=-3;i<=3;i++)box(g,carbon,i*.206,.207,L-.026,.028,.222,.428).rotation.x=-.18
+ for(const d of [-1,1]){
+  const face=(x,y)=>V(d*x,y,-L+.253*(x/W)**2-.039)
+  const fork=[face(.38,.481),face(.631,.532),face(.819,.595),face(.817,.45),face(.725,.257)]
+  box(g,carbon,d*.71,.366,-L+.087,.307,.285,.114,.052)
+  path(carbon,fork,.049)
+  path(light,fork.map(v=>v.clone().add(V(0,0,-.048))),.016)
+  path(light,[face(.56,.437),face(.676,.472),face(.787,.54)].map(v=>v.add(V(0,0,-.058))),.012)
+  box(g,carbon,d*.403,.668,-1.86,.192,.027,.492,.012).rotation.x=-.336
+  box(g,carbon,d*.98,.516,.844,.089,.42,.44,.044).rotation.x=.41
+  path(carbon,[V(d*.94,.256,-.918),V(d*.961,.247,.39),V(d*1.021,.446,.958),V(d*1.012,.797,1.176)],.055)
+  for(let j=0;j<4;j++)box(g,led,d*(.517+j*.085),.628,L+.086,.024,.091,.018).rotation.z=-d*.34
+  rod(g,carbon,V(d*.518,.774,L-.455),V(d*.518,1.154,L-.16),.047)
+  box(g,carbon,d*.994,1.158,L-.18,.036,.195,.423,.017)
+  box(g,paint,d*1.014,1.196,L-.18,.012,.031,.391)
+ }
+ box(g,carbon,0,1.154,L-.18,2.008,.064,.349,.031).rotation.x=-.115
+}
+function thrustBody(){
+ const g=group(scene),paint=std(0x163e70,.21,.58,{side:T.DoubleSide})
+ paint.name='paint'
+ const dark=std(0x101827,.29,.64,{side:T.DoubleSide})
+ // Elliptical sections form the long spine, cockpit fairing and twin nacelles.
+ function loft(m,x,y,sections){
+  surface(g,m,sections.map(([z,w,h])=>Array.from({length:29},(_,i)=>{
+   const a=i*PI/14
+   return [x+w*cos(a),y+h*sin(a),z]
+  })))
+ }
+ loft(paint,0,.528,[[-3.55,.006,.008],[-3.25,.154,.109],[-2.51,.324,.233],[-1.21,.41,.349],[.44,.377,.351],[1.54,.293,.284],[3.29,.172,.194],[3.54,.012,.023]])
+ ell(g,dark,0,.811,-.554,.315,.34,1.17)
+ ell(g,glass,0,.92,-.688,.275,.311,.747)
+ box(g,dark,0,.356,-.12,1.96,.127,4.55,.06)
+ for(const d of [-1,1]){
+  const x=d*.704
+  loft(paint,x,.679,[[-1.83,.369,.399],[-1.67,.409,.443],[-.39,.428,.447],[1.22,.411,.409],[1.89,.343,.342]])
+  for(const [z,r,m,len] of [[-1.83,.391,silver,.105],[-1.892,.351,black,.035],[1.923,.356,steel,.27],[2.086,.321,rim,.12],[2.15,.272,black,.03]]){
+   cyl(g,m,x,.679,z,r,len,32).rotation.x=PI/2
+  }
+  for(const z of [-1.91,2.17]){
+   mesh(g,new T.TorusGeometry(.237,.019,6,32),z<0?rim:yellow,x,.679,z)
+   cyl(g,steel,x,.679,z,.113,.095,20,.025).rotation.x=PI/2
+  }
+  rod(g,yellow,V(x,1.115,-1.66),V(x,1.092,1.19),.025)
+  label(g,'THRUST SSC',d*1.134,.703,-.19,1.76,.234,d*PI/2,'#ffe3a0','#0b1424')
+  for(const z of [-2.176,2.176]){
+   rod(g,rim,V(0,.52,z),V(d*.95,.35,z),.079)
+   box(g,paint,d*.996,.658,z,.259,.162,.743,.079)
+  }
+  rod(g,yellow,V(d*.165,.58,-3.21),V(d*.32,.7,-2.02),.015)
+ }
+ const fin=new T.Shape([new T.Vector2(1.38,.67),new T.Vector2(2.86,1.65),new T.Vector2(3.36,1.65),new T.Vector2(3.24,.55)])
+ const geo=new T.ExtrudeGeometry(fin,{depth:.063,bevelEnabled:false})
+ geo.translate(0,0,-.0315);geo.rotateY(-PI/2);mesh(g,geo,dark)
+ box(g,yellow,0,1.656,3.11,.079,.054,.53)
+ box(g,paint,0,1.447,3.06,1.34,.055,.418,.024)
+ box(g,led,0,.564,3.48,.169,.046,.079)
+ bake(g);g.removeFromParent()
+ return g
+}
+function trackBody(bike){
+ const g=group(scene),paint=std(0xe32032,.25,.54,{side:T.DoubleSide})
+ paint.name='paint'
+ if(bike){
+  ell(g,steel,0,.47,0,.213,.26,.292)
+  ell(g,paint,0,.852,-.148,.223,.201,.317)
+  box(g,rubber,0,.836,.294,.338,.103,.54,.047).rotation.x=-.136
+  box(g,paint,0,.861,.611,.293,.14,.514,.06).rotation.x=-.254
+  box(g,led,0,.927,.856,.224,.043,.038,.016)
+  box(g,paint,0,.863,-.654,.473,.278,.455,.116).rotation.x=.295
+  ell(g,glass,0,1.034,-.613,.182,.212,.153).rotation.x=.53
+  rod(g,steel,V(-.373,1.01,-.398),V(.373,1.01,-.398),.03)
+  for(const d of [-1,1]){
+   rod(g,yellow,V(d*.117,.35,-.69),V(d*.117,1.027,-.482),.034)
+   rod(g,rim,V(d*.133,.35,.69),V(d*.133,.49,.066),.059)
+   rod(g,silver,V(d*.214,.304,.161),V(d*.214,.507,.703),.068)
+   rod(g,black,V(d*.17,.94,-.646),V(d*.359,1.077,-.58),.016)
+   ell(g,black,d*.364,1.079,-.58,.081,.045,.038)
+   box(g,light,d*.128,.886,-.872,.174,.049,.037,.017).rotation.z=d*.251
+   box(g,paint,d*.166,.572,-.25,.139,.565,.5,.066).rotation.x=-.224
+   box(g,black,d*.239,.606,-.255,.018,.141,.378).rotation.x=.373
+   rod(g,white,V(d*.24,.724,-.432),V(d*.24,.567,-.027),.019)
+  }
+ }else{
+  box(g,black,0,.14,.344,1.47,.089,2.635,.042)
+  ell(g,paint,0,.411,.376,.398,.323,1.742)
+  ell(g,black,0,.669,-.157,.282,.115,.446)
+  ell(g,paint,0,.654,.981,.253,.377,.963)
+  box(g,black,0,.891,.386,.245,.152,.11,.048)
+  box(g,paint,0,.346,-1.674,.348,.22,1.907,.106).rotation.x=-.106
+  box(g,black,0,.101,-2.398,1.935,.064,.516,.03)
+  box(g,black,0,.952,2.204,1.302,.096,.334,.047).rotation.x=-.23
+  box(g,paint,0,1.067,2.285,1.32,.068,.211,.029)
+  box(g,led,0,.304,2.216,.114,.165,.038)
+  for(const d of [-1,1]){
+   ell(g,paint,d*.423,.391,.456,.343,.245,1.009)
+   box(g,black,d*.51,.474,-.395,.344,.146,.119,.058)
+   rod(g,yellow,V(d*.693,.492,.025),V(d*.563,.441,1.119),.019)
+   for(let j=0;j<3;j++)box(g,j===1?black:paint,d*.559,.168+.054*j,-2.434+j*.124,.743,.043,.157,.016).rotation.x=-.28
+   box(g,paint,d*.939,.219,-2.387,.047,.273,.534,.02)
+   box(g,paint,d*.65,.846,2.255,.053,.512,.463,.02)
+   rod(g,black,V(d*.173,.27,1.769),V(d*.173,.973,2.145),.05)
+   for(const end of [-1,1])for(const y of [.216,.436])for(const offset of [-.367,.367])
+    rod(g,black,V(d*.186,y,end*1.65+offset),V(d*.84,.342,end*1.65),.025)
+   rod(g,black,V(d*.276,.654,.243),V(d*.212,.859,-.231),.031)
+   rod(g,black,V(d*.212,.859,-.231),V(0,.818,-.506),.03)
+   rod(g,black,V(d*.311,.592,-.509),V(d*.585,.71,-.559),.016)
+   box(g,paint,d*.587,.722,-.569,.156,.073,.11,.029)
+  }
+  rod(g,black,V(0,.819,-.507),V(0,.61,-.57),.029)
+ }
+ bake(g);g.removeFromParent();return g
+}
+function raceDriver(g,bike){
+ const rider=group(g)
+ const y=bike?1.388:.794,z=bike?-.282:-.066
+ ell(rider,white,0,y,z,.166,.183,.193)
+ ell(rider,black,0,y+.008,z-.088,.169,.089,.141)
+ if(bike){
+  rod(rider,black,V(0,.904,.227),V(0,1.269,-.142),.177)
+  for(const d of [-1,1]){
+   rod(rider,black,V(d*.139,.925,.221),V(d*.265,.638,-.112),.102)
+   rod(rider,steel,V(d*.265,.638,-.112),V(d*.243,.385,.284),.081)
+   box(rider,black,d*.238,.371,.218,.142,.11,.258,.049)
+   rod(rider,red,V(d*.136,1.256,-.111),V(d*.292,1.042,-.187),.071)
+   rod(rider,black,V(d*.292,1.042,-.187),V(d*.303,1.01,-.416),.059)
+  }
+ }
+ bake(rider);return rider
+}
+function phantomTrim(g,paint,L,B){
+ const chrome=std(0xe5ebf0,.17,.83)
+ box(g,paint,0,.594,-L+.071,1.835,.849,.222,.095)
+ box(g,chrome,0,.684,-L-.041,.842,.728,.134,.039)
+ box(g,black,0,.676,-L-.104,.77,.645,.052,.018)
+ for(let i=-10;i<=10;i++)box(g,chrome,i*.036,.676,-L-.136,.014,.638,.032,.006)
+ box(g,chrome,0,1.03,-L-.076,.88,.069,.119,.024)
+ label(g,'RR',0,1.028,-L-.138,.062,.054,PI,'#ffffff','#141414')
+ cyl(g,chrome,0,1.081,-L+.012,.029,.05)
+ for(const d of [-1,1]){
+  rod(g,chrome,V(0,1.1,-L),V(d*.039,1.16,-L+.055),.012)
+  box(g,black,d*.651,.858,-L-.033,.419,.154,.106,.04)
+  box(g,light,d*.651,.901,-L-.093,.377,.023,.017,.008)
+  for(let i of [-1,1])box(g,light,d*.651+i*.08,.839,-L-.093,.097,.046,.023,.011)
+  box(g,grille,d*.647,.357,-L-.039,.378,.136,.064,.029)
+  box(g,chrome,d*.647,.331,-L-.078,.298,.018,.021)
+  rod(g,chrome,V(d*.855,B-.024,-1.123),V(d*.855,B-.024,2.16),.019)
+  for(let z of [.169,.543])box(g,chrome,d*.993,.873,z,.039,.035,.22,.016)
+  box(g,chrome,d*.966,.256,0,.038,.034,2.75)
+  box(g,chrome,d*.731,.836,L+.022,.223,.30,.098,.048)
+  box(g,red,d*.731,.836,L+.073,.191,.258,.056,.026)
+  box(g,light,d*.731,.827,L+.104,.116,.047,.012)
+  box(g,chrome,d*.625,.257,L+.042,.317,.098,.092,.043)
+  box(g,black,d*.625,.257,L+.088,.269,.062,.021,.01)
+ }
+ box(g,grille,0,.239,-L-.057,1.56,.09,.049,.019)
+ box(g,paint,0,.642,L-.086,1.807,.842,.279,.103)
+ box(g,chrome,0,.818,L+.067,1.117,.037,.031)
+ label(g,'RR',0,.912,L+.065,.073,.084,0,'#ffffff','#101218')
+ card(g,plateMat,0,.645,L+.062,.455,.126)
+}
+// 720S. Wrap the light pockets around the nose and sweep the door skins into the rear haunches.
+function trim720(g,paint,L){
+ const carbon=std(0x10131b,.32,.48,{side:T.DoubleSide}),voidMat=std(0x05060a,.75,0,{side:T.DoubleSide})
+ const tube=(m,pts,r)=>mesh(g,new T.TubeGeometry(new T.CatmullRomCurve3(pts),28,r,8,false),m)
+ box(g,carbon,0,.15,-L+.092,1.79,.067,.313,.032)
+ box(g,voidMat,0,.253,-L-.006,1.33,.18,.104,.051)
+ box(g,paint,0,.536,L-.129,1.71,.474,.29,.095)
+ box(g,carbon,0,.293,L-.031,1.76,.261,.213,.079)
+ box(g,grille,0,.619,L+.012,1.689,.237,.085,.042)
+ card(g,plateMat,0,.412,L+.079,.434,.117)
+ label(g,'McLaren',0,.665,L+.061,.256,.049,0,'#eeeeee','#101119')
+ for(let j=-3;j<=3;j++)box(g,carbon,j*.207,.202,L-.043,.024,.179,.407).rotation.x=-.22
+ for(let j=0;j<7;j++)box(g,carbon,0,.869-j*.005,1.47+j*.069,.86,.036,.052,.014).rotation.x=.16
+ for(const d of [-1,1]){
+  const P=(x,y,z)=>V(x*d,y,z)
+  const face=(x,y)=>P(x,y,-L+.286*(x/.965)**2-.046)
+  const contour=[face(.381,.444),face(.49,.544),face(.698,.606),face(.81,.574),face(.802,.436),face(.724,.32),face(.577,.351)]
+  const ring=new T.CatmullRomCurve3(contour,true).getPoints(36)
+  const center=face(.65,.472)
+  surface(g,voidMat,[ring.map(p=>p.toArray()),ring.map(()=>center.toArray())])
+  tube(carbon,ring,.018)
+  tube(light,[face(.394,.457),face(.516,.531),face(.681,.568),face(.779,.56)].map(p=>p.add(V(0,0,-.026))),.014)
+  for(let j=0;j<2;j++){
+   const p=face(.635+j*.084,.461)
+   ell(g,rim,p.x,p.y,p.z-.021,.047,.044,.03)
+   ell(g,light,p.x,p.y,p.z-.049,.026,.021,.009)
+  }
+  tube(paint,[face(.284,.383),face(.49,.32),face(.711,.221),face(.847,.235)],.041)
+  tube(carbon,[face(.05,.15),face(.52,.155),face(.868,.17)],.031)
+  tube(paint,[P(.46,.518,-2.07),P(.523,.642,-1.77),P(.58,.731,-1.409),P(.671,.76,-1.19)],.014)
+  const arc=[[.926,.66,-.94],[.918,.644,-.51],[.927,.633,-.1],[.951,.696,.456],[.987,.796,.946],[.971,.868,1.26]]
+  const rail=arc.map(p=>P(...p))
+  surface(g,carbon,[rail.map(p=>p.toArray()),rail.map((p,i)=>P(abs(p.x)-.012,p.y-[0,.099,.178,.249,.181,0][i],p.z).toArray())])
+  tube(paint,rail,.023)
+  tube(paint,[P(.929,.222,-.9),P(.923,.238,-.3),P(.946,.321,.46),P(.99,.61,.965)],.036)
+  tube(carbon,[P(.77,.79,-.946),P(.87,.868,-.856),P(.968,.881,-.79)],.023)
+  tube(paint,[P(.527,1.131,.484),P(.637,1.036,.849),P(.742,.932,1.272),P(.727,.845,1.798)],.044)
+  tube(red,[P(.344,.688,L+.061),P(.592,.712,L+.062),P(.781,.703,L+.054),P(.811,.657,L+.049),P(.701,.592,L+.061)],.015)
+  for(const [m,r,z] of [[silver,.092,.065],[voidMat,.077,.089]])cyl(g,m,d*.283,.574,L+z,r,.093,28).rotation.x=PI/2
+ }
+}
+function airBrake720(g,paint,L){
+ const wing=group(g,0,.826,L-.268)
+ wing.name='airBrake'
+ const rows=[]
+ for(let i=-16;i<=16;i++){
+  const t=i/16,z=-.133*t*t,y=.026*t*t
+  rows.push([[-.028,0],[.064,.032],[.278,.032],[.282,.006],[.034,-.009],[-.028,0]].map(([a,b])=>[t*.83,y+b,z+a]))
+ }
+ surface(wing,paint,rows)
+ for(const d of [-1,1])box(wing,black,d*.49,-.053,.09,.035,.115,.083)
+}
 function shell(id){
  if(templates[id])return templates[id]
+ if(models[id].bike||models[id].formula)return templates[id]=trackBody(models[id].bike)
+ if(id===22)return templates[id]=thrustBody()
  const speedtail=id===12,m5=id===13,sto=id===8,italia=id===9,mustang=id===10,truck=id===11,exotic=sto||italia||speedtail||id===14||id===15
- const s=models[id],{width:W,length:L,height:H,hatch,wing}=s,B=truck?1.25:id===2?1.04:id===0?.99:H>1.3?.92:.835,wheelZ=L*.613
+ const phantom=models[id].phantom,wagon=id>=16&&id<=19,tall=truck||id===16
+ const s=models[id],{width:W,length:L,height:H,hatch,wing}=s,B=phantom?1.078:wagon?[1.25,.99,1.04,1.145][id-16]:truck?1.25:id===2?1.04:id===0?.99:H>1.3?.92:.835,wheelZ=L*.613
  const [nose,header,roofEnd,back,roofWidth,frontY,sweep]=profiles[id]
- const sport=exotic||id>=4&&id<=6
+ const sport=s.mclaren720||id===23||id===20||exotic||id>=4&&id<=6
  const g=group(scene),paint=std(0xffaa00,.22,.45,{side:T.DoubleSide}),rows=[],cabin=[],sills=[]
  paint.name='paint'
  for(let i=0;i<=64;i++){
@@ -1359,9 +1923,15 @@ function shell(id){
  shoulder=hood+.036+fender*(italia?.174:.125)+tail*.037
  w=W*(.918+.083*fender-.11*u**(sto?14:6)-.036*nose**3)
  if(id===15){hood-=.065*nose;shoulder+=.073*fender;w-=.043*(1-fender)*(1-u)}
+ if(s.mclaren720){
+  shoulder+=.053*fender-.049*(1-fender)*(1-u)
+  hood-=.039*nose;w+=.018*fender-.023*(1-fender)*(1-u)
+ }
  if(speedtail){w-=.14*tail**5;hood-=.091*tail**4;shoulder-=.08*tail**4}
  if(sto&&t>.1&&t<.54)w-=.041*sin((t-.1)*PI/.44)
  }
+ if(phantom){hood=B-.031+.013*fender;shoulder=B-.012+.026*fender;w=W*(.969+.028*fender-.057*u**10)}
+ if(wagon){hood=B-.019+.023*fender;shoulder=B+.025*fender;w=W*(.957+.036*fender-.057*u**10)}
  if(truck){hood=1.23+.03*fender;shoulder=1.248;w=W*(.968+.03*fender-.049*u**10)}
  if(mustang){hood+=.073*max(0,-t);shoulder+=.07*fender}
  const blend=T.MathUtils.smoothstep(-t,.66,1)
@@ -1371,7 +1941,7 @@ function shell(id){
  if(id===2||id===0)w+=.024*(1-u)
  let bottom=.183+.045*u**6,arch=.345+Math.sqrt(max(0,.384**2-(abs(z)-wheelZ)**2))
  if(abs(abs(z)-wheelZ)>.384)arch=bottom
- if(truck){
+ if(tall){
  bottom=.32
  const d=abs(abs(z)-wheelZ)
  arch=d>.466?bottom:.42+Math.sqrt(max(0,.466**2-d*d))
@@ -1385,14 +1955,23 @@ function shell(id){
  const row=cross.map(([x,y])=>[x,y,z+sweep*(x/W)**2*max(0,-t)**9])
  if(i===0){
   // Roll the hood down into the bumper instead of ending in a flat box.
-  for(const [height,dz] of [[truck?.30:sport?.125:.162,.03],[frontY*.69,-.012],[frontY-.065,-.014]]){
+  for(const [height,dz] of [[tall?.30:sport?.125:.162,.03],[frontY*.69,-.012],[frontY-.065,-.014]]){
    rows.push(row.map(([x,y,z],n)=>[x,n>=6&&n<=14?height+(n===6||n===14?-.03:0):min(y,height),z+dz]))
   }
  }
  rows.push(row)
  }
  surface(g,paint,rows)
- noseDetail(g,paint,id,W,L)
+ const upper=phantom?std(0xd0c9bb,.23,.62,{side:T.DoubleSide}):paint
+ if(phantom){
+  surface(g,upper,rows.slice(3,23).map(row=>row.slice(8,13).map(([x,y,z])=>[x,y+.009,z])))
+  phantomTrim(g,paint,L,B)
+ }else if(s.mclaren720)trim720(g,paint,L)
+ else if(id===23)u9Trim(g,paint,W,L)
+ else if(id===20)chironTrim(g,paint,L)
+ else if(id===21)civicNose(g,L)
+ else if(wagon)wagonTrim(g,id,W,L,B,H,paint)
+ else noseDetail(g,paint,id,W,L)
  // Rounded longitudinal glass profile with crowned roof and inset side windows.
  const base=sport?.75:B-.025
  function section(t){
@@ -1410,7 +1989,7 @@ function shell(id){
   const row=section(mix(header-.019,roofEnd+.025,i/14))
   roof.push(row.slice(2,-2).map(([x,y,z])=>[x,y+.014,z]))
  }
- surface(g,id===14||id===0||id===6?black:paint,roof)
+ surface(g,s.mclaren720||id===23||id===14||id===0||id===6?black:upper,roof)
  for(const side of [-1,1]){
   function pillar(t,u,r,mat){
    let last
@@ -1422,27 +2001,28 @@ function shell(id){
     last=point
    }
   }
-  pillar(nose,header,.032,paint)
-  pillar(back,roofEnd,hatch?.072:.058,paint)
+  pillar(nose,header,.032,s.mclaren720?black:upper)
+  pillar(back,roofEnd,phantom?.097:hatch?.072:.058,upper)
   const post=clamp(.12,header,roofEnd)
   pillar(post,post,sport?.025:.039,black)
   rod(g,black,V(side*W*.848,base-.017,nose*L),V(side*W*.848,base-.017,back*L),.023)
-  rod(g,paint,V(side*W*roofWidth,H-.052,header*L),V(side*W*roofWidth,H-.052,roofEnd*L),.031)
+  rod(g,upper,V(side*W*roofWidth,H-.052,header*L),V(side*W*roofWidth,H-.052,roofEnd*L),.031)
+  if(wagon)pillar(.49,.49,.042,black)
   if(id===2)rod(g,rim,V(side*.61,H+.038,-.44),V(side*.61,H+.038,1.22),.033)
  }
  box(g,black,0,H-.052,.084,1.14,.04,.49,.017)
  for(let side of [-1,1]){
- if([1,2,3,7,13].includes(id)){
+ if(wagon||[1,2,3,7,13,21].includes(id)){
   box(g,black,side*W*.98,B-.16,1.055,.026,.029,.176,.012)
   rod(g,black,V(side*W*.943,B-.1,.269),V(side*W*.941,.275,.245),.006)
  }
- box(g,red,side*(W-.153),truck?.42:.35,-wheelZ+.17,.051,.182,.081,.019)
+ box(g,red,side*(W-.153),tall?.42:.35,-wheelZ+.17,.051,.182,.081,.019)
  box(g,black,side*W*.84,B-.025,.13,.05,.054,L*1.18)
  box(g,paint,side*W*.982,B+.05,-.78,.26,.12,.21,.05)
  box(g,black,side*W*.99,B+.045,-.666,.2,.083,.023,.01)
  box(g,black,side*W*.947,.17,0,.106,.085,2*wheelZ-.76)
- box(g,black,side*W*.95,B-.17,.204,.04,.037,.235,.013)
- for(let z of [-.82,hatch?.74:.59]){
+ if(!phantom&&!s.mclaren720)box(g,black,side*W*.95,B-.17,.204,.04,.037,.235,.013)
+ for(let z of (phantom?[-1.11,.36,1.316]:[-.82,hatch?.74:.59])){
   rod(g,black,V(side*W*.949,B-.096,z),V(side*W*.93,.304,z+.055),.006)
  }
  box(g,black,side*W*.93,.241,0,.08,.036,1.48,.014)
@@ -1467,8 +2047,8 @@ function shell(id){
  box(g,black,speedtail?0:-.386,B-.012,-.494,.29,.046,.046,.018)
  box(g,black,0,H-.123,-.442,.251,.071,.047,.018)
  box(g,red,0,H-.066,roofEnd*L,.431,.024,.071)
- if(id>=8)coachwork(g,paint,id,W,L,B)
- else{
+ if(id>=8&&id<=15)coachwork(g,paint,id,W,L,B)
+ else if(!s.mclaren720&&!phantom&&!wagon&&id!==20&&id!==23){
  box(g,paint,0,(B+.094)/2,L-.122,W*1.73,B-.22,.343,.094)
  box(g,black,0,.258,L-.029,W*1.62,.184,.213,.063)
  box(g,black,0,.412,L+.038,.587,.175,.05,.021)
@@ -1476,7 +2056,11 @@ function shell(id){
  if(id===7||id===6)for(const h of (id===7?[.14,.27]:[.16]))box(g,red,0,B-h,L+.09,W*1.5,.026,.022,.009)
  for(const side of [-1,1]){
   const x=side*W*.605,y=B-.19
-  if(id===0){
+  if(id===21){
+   box(g,red,x,y,L+.072,.481,.091,.051,.02)
+   box(g,led,side*.761,y-.078,L+.072,.046,.151,.046,.017)
+   box(g,red,side*.634,y-.148,L+.071,.296,.036,.041,.014)
+  }else if(id===0){
    box(g,black,x,y,L+.05,.195,.31,.071,.035)
    box(g,red,x,y,L+.082,.164,.272,.045,.021)
    box(g,light,x,y,L+.11,.13,.025,.014)
@@ -1499,7 +2083,9 @@ function shell(id){
  box(g,black,0,B+.239,L-.144,W*1.94,.052,.28,.02).rotation.x=-.12}
  if(id===3)box(g,black,0,H-.08,.84*L,1.59,.06,.27,.024)
  if(id===7)box(g,black,0,H+.056,0,1.28,.09,.3)
- bake(g);g.removeFromParent();templates[id]=g;return g
+ bake(g)
+ if(s.mclaren720)airBrake720(g,paint,L)
+ g.removeFromParent();templates[id]=g;return g
 }
 const skinMesh=std(0xffffff,.82,0,{vertexColors:true})
 const oval=new T.SphereGeometry(1,12,9)
@@ -1522,13 +2108,15 @@ const outfits=[
  ['Volt',0x182135,0x171925,0xa7fa31],
  ['Glacier',0xe6efff,0x254078,0x33b9ec],
  ['Orchid',0x813add,0x2e1e46,0xff80ce],
- ['Pacific',0x009591,0xb38a65,0xffdc56]
+ ['Pacific',0x009591,0xb38a65,0xffdc56],
+ ['Port Sol 10',0x154ac3,0x122b71,0xffdc58]
 ]
 const tones=[0xf7ccaa,0xf1b58f,0xc98459,0xa96848,0x75432e,0x553427]
-const cuts=['Long','Cap','Bun','Waves','Shades','Short']
+const cuts=['Long','Cap','Bun','Waves','Shades','Short','Curls']
 const dyes=[0x20171b,0x603423,0xc59251,0xe9e5e3,0x923348,0x4243ac]
 const options=[outfits.map(o=>o[0]),tones,cuts,dyes]
-let outfit=[0,2,1,0],draft,field,preview
+const footballLook=[6,3,6,0]
+let outfit=footballLook.slice(),draft,field,preview
 try{
  const look=JSON.parse(localStorage.getItem('port-sol-look'))
  if(Array.isArray(look)&&look.length===4&&look.every((n,i)=>Number.isInteger(n)&&options[i][n]!==undefined))outfit=look
@@ -1556,7 +2144,7 @@ function wardrobe(){
  const value=color?list.map((c,j)=>'<i style="background:#'+c.toString(16).padStart(6,'0')+';border-color:'+(j===n?'white':'transparent')+'"></i>').join(''):list[n]
  return '<div class="lookrow '+(field===i?'chosen':'')+'"><small>'+['Outfit','Skin tone','Hair & accessories','Hair color'][i]+'</small><div><button data-step="-1" data-row="'+i+'">‹</button><b>'+value+'</b><button data-step="1" data-row="'+i+'">›</button></div></div>'
  }).join('')
- show('look','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Wardrobe</div><h2>Change your look</h2><div class="looks"><canvas id="portrait" width="426" height="600"></canvas><div>'+rows+'</div></div><p><kbd>↑ ↓</kbd> Select &nbsp; <kbd>← →</kbd> Change &nbsp; <kbd>Esc</kbd> Cancel</p><button data-wear>Wear it · Enter</button>')
+ show('look','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Wardrobe</div><h2>Change your look</h2><div class="looks"><canvas id="portrait" width="426" height="600"></canvas><div>'+rows+'</div></div><p><kbd>↑ ↓</kbd> Select &nbsp; <kbd>← →</kbd> Change &nbsp; <kbd>Esc</kbd> Cancel</p><button data-wear>Wear it · Enter</button> <button data-kit>Port Sol 10 · 1</button>')
  const canvas=$('portrait'),src=$('screen')
  const w=src.width,h=src.height
  portrait.aspect=w/h;portrait.updateProjectionMatrix()
@@ -1565,6 +2153,7 @@ function wardrobe(){
  render()
 }
 function dress(code){
+ if(code==='Digit1'){draft=footballLook.slice();field=0;return wardrobe()}
  if(code==='Escape'||code==='KeyK')return show('')
  if(code==='Enter'){
   outfit=draft.slice()
@@ -1584,6 +2173,7 @@ function dress(code){
 function seatPlayer(){
  seatedHero.removeFromParent()
  if(player===foot)return
+ if(player.racer){player.racer.visible=true;return}
  player.g.add(seatedHero)
  seatedHero.position.copy(player.driver.position)
  seatedHero.scale.copy(player.driver.scale)
@@ -1593,7 +2183,8 @@ function seatPlayer(){
 function human(parent,shirt,seated=false,choice=null){
  let g=group(parent),torso=group(g),arms=[],legs=[],knees=[],elbows=[]
  const skin=choice?tones[choice[1]]:pick([0x75432e,0xa96848,0xf1b58f,0xc98459,0x553427]),hair=choice?dyes[choice[3]]:pick([0x251a14,0x191521,0x69372a,0xb98249,0x39312e])
- const pants=choice?outfits[choice[0]][2]:pick([0x1d2534,0x385376,0x30302c,0xb69973]),style=choice?choice[2]:Math.floor(rand()*6),sleeve=choice?1:style%2
+ const kit=choice?.[0]===6
+ const pants=choice?outfits[choice[0]][2]:pick([0x1d2534,0x385376,0x30302c,0xb69973]),style=choice?choice[2]:Math.floor(rand()*6),sleeve=kit?0:choice?1:style%2
  const head=group(torso,0,1.6,-.027)
  ell(head,skin,0,.02,0,.112,.15,.122);ell(head,skin,0,-.032,-.036,.091,.101,.095)
  ell(head,hair,0,.091,.018,.121,.1,.126)
@@ -1609,13 +2200,25 @@ function human(parent,shirt,seated=false,choice=null){
  box(head,hair,i*.044,.041,-.113,.049,.009,.01)
  }
  if(choice&&style===3)for(let i=-2;i<=2;i++)ell(head,hair,.042*i,.146,-.036,.053,.058,.094)
+ if(style===6)for(let j=0;j<32;j++){
+  const r=Math.sqrt(j/32),t=j*2.4
+  ell(head,hair,.123*r*cos(t),.191-.103*r*r,.127*r*sin(t)-.011,.041,.042+.008*cos(j),.044)
+ }
  rigid(head)
  cyl(torso,skin,0,1.462,0,.068,.158)
  ell(torso,shirt,0,1.327,0,.244,.121,.138)
  cyl(torso,shirt,0,1.19,0,.171,.36,16,.229).scale.z=.66
  ell(torso,shirt,0,1.006,0,.189,.121,.125)
  cyl(torso,pants,0,.957,0,.185,.109).scale.z=.68
- if(choice){
+ if(kit){
+  const scarlet=0xc42344,gold=0xffdc58
+  for(const d of [-1,1]){
+   for(const x of [-.124,0,.124])box(torso,scarlet,x,1.218,d*(x?.107:.135),.061,.381,.014).rotation.y=d*x*3
+   for(const y of [1.12,1.278])box(torso,gold,d*.047,y,d*.15,.087,.022,.012)
+   for(const x of [-.066,.012,.082])box(torso,gold,d*x,1.199,d*.15,.021,.174,.012)
+  }
+  cyl(torso,gold,0,1.438,0,.091,.018).scale.z=.86
+ }else if(choice){
  const accent=outfits[choice[0]][3]
  for(let i of [-1,1]){
  box(torso,accent,i*.108,1.308,.108,.044,.25,.019).rotation.z=-i*.48
@@ -1635,6 +2238,7 @@ function human(parent,shirt,seated=false,choice=null){
  arms.push(arm);elbows.push(elbow)
  ell(arm,shirt,0,0,0,.083,.088,.093)
  cyl(arm,shirt,0,-.09,0,.075,.18,10,.084);cyl(arm,sleeve?shirt:skin,0,-.232,0,.054,.13,10,.067)
+ if(kit)cyl(arm,0xc42344,0,-.157,0,.08,.046)
  arm.rotation.z=i*.112
  ell(elbow,sleeve?shirt:skin,0,0,0,.056,.062,.055)
  cyl(elbow,sleeve?shirt:skin,0,-.118,0,.038,.24,10,.058)
@@ -1644,8 +2248,13 @@ function human(parent,shirt,seated=false,choice=null){
  if(seated){arm.rotation.x=.55;elbow.rotation.x=1.17;continue}
  let leg=group(g,i*.096,.949,0),knee=group(leg,0,-.427,0)
  legs.push(leg);knees.push(knee)
- cyl(leg,pants,0,-.2,0,.079,.441,12,.099)
- ell(knee,pants,0,0,0,.08,.086,.082);cyl(knee,pants,0,-.209,0,.055,.411,12,.083)
+ if(kit){
+  cyl(leg,skin,0,-.336,0,.072,.21)
+  cyl(leg,pants,0,-.13,0,.097,.29)
+  cyl(leg,0xc42344,0,-.262,0,.099,.036)
+  cyl(knee,shirt,0,-.117,0,.076,.047)
+ }else cyl(leg,pants,0,-.2,0,.079,.441,12,.099)
+ ell(knee,kit?skin:pants,0,0,0,.08,.086,.082);cyl(knee,kit?shirt:pants,0,-.209,0,.055,.411,12,.083)
  box(knee,choice?outfits[choice[0]][3]:style%2?0xeee2d5:0x242328,0,-.46,-.051,.145,.103,.274,.041)
  box(knee,0xeae6d9,0,-.5,-.051,.15,.032,.279,.015)
  rigid(leg);rigid(knee)
@@ -1655,26 +2264,50 @@ function human(parent,shirt,seated=false,choice=null){
 const shadowTex=texture(128,128,(c,w,h)=>{c.filter='blur(7px)';c.fillStyle='#000';c.fillRect(12,12,104,104)})
 const shadowMat=new T.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:.84,depthWrite:false})
 const cars=[],people=[]
+// A soft pool for each working lamp keeps the whole traffic fleet lit without
+// adding a separate WebGL spotlight for every vehicle on the map.
+const beamMap=texture(128,256,(c,w,h)=>{
+ for(let y=0;y<h;y++){
+  const t=1-y/h,r=6+t*57
+  const grad=c.createLinearGradient(w/2-r,0,w/2+r,0)
+  for(const [stop,alpha] of [[0,0],[.2,.29],[.5,1],[.8,.29],[1,0]])
+   grad.addColorStop(stop,'rgba(255,255,255,'+alpha+')')
+  c.globalAlpha=min(1,t*8)*(1-t)**1.65
+  c.fillStyle=grad;c.fillRect(0,y,w,1)
+ }
+})
+function roadBeam(g,lamp){
+ const m=new T.MeshBasicMaterial({map:beamMap,color:0xffedc5,transparent:true,blending:T.AdditiveBlending,depthWrite:false})
+ const beam=card(g,m,lamp.position.x,.043,lamp.position.z-14,10,28)
+ beam.rotation.x=-PI/2;beam.receiveShadow=beam.visible=false
+ return beam
+}
 function car(id,color,x,z,h,mode='parked'){
  const spec=models[id],g=group(scene,x,0,z),body=shell(id).clone();g.add(body)
  const paint=new T.MeshPhysicalMaterial({color,metalness:.47,roughness:.225,clearcoat:1,clearcoatRoughness:.115,side:T.DoubleSide})
  body.traverse(o=>{if(o.material?.name==='paint')o.material=paint})
  const driver=human(g,0x25273a,true);driver.position.set(id===12?0:-.386,.07,-.043);driver.scale.setScalar((spec.height-.11)/1.84)
+ if(id===22){driver.position.set(0,.074,-.62);driver.scale.setScalar(.58)}
  const wheels=[],lights=[],fronts=[],signals=[]
  for(let sign of [-1,1]){
  for(let j of [-1,1]){
+ if(spec.bike&&sign<0)continue
  let w=(alloys[id]||wheel).clone();g.add(w)
  if(id===12&&j<0)axle(w,rim,.194,.274,.024)
- if(id===11)w.scale.set(1.06,1.2,1.2)
- w.position.set(sign*(spec.width-.137),id===11?.42:.35,j*spec.length*.613);w.rotation.order='YXZ';wheels.push(w)}
- let belt=id===11?1.25:spec.height>1.6?1.01:spec.height>1.3?.92:.835
- fronts.push(glow(g,sign*.64,belt-.32,-spec.length-.099,1.45,.6,0xffedd2,.33))
- let indicator=box(g,flat(0xff910b),sign*spec.width*.788,belt-.208,spec.length+.09,.076,.059,.024)
+ if(id===11||id===16)w.scale.set(1.06,1.2,1.2)
+   if(spec.bike)w.scale.x=.71
+   if(spec.formula)w.scale.x=1.28
+ w.position.set(spec.bike?0:sign*(spec.width-.137),[11,16].includes(id)?.42:.35,j*spec.length*.613);w.rotation.order='YXZ';wheels.push(w)}
+ let belt=spec.bike?1.22:id===11||id===16?1.25:spec.height>1.6?1.01:spec.height>1.3?.92:.835
+ fronts.push(glow(g,sign*(spec.bike?.116:.64),belt-.32,spec.bike?-.911:-spec.length-.099,1.45,.6,0xffedd2,.33))
+ let indicator=box(g,flat(0xff910b),sign*spec.width*.788,belt-.208,spec.bike?.77:spec.length+.09,.076,.059,.024)
  indicator.visible=false;signals.push(indicator)
- lights.push(glow(g,sign*.61,id===11?.99:spec.height>1.3?.73:.65,spec.length+.12,.99,.41,0xff1723,.67))
+ lights.push(glow(g,sign*(spec.bike?.078:.61),spec.bike?.93:id===11||id===16?.99:spec.height>1.3?.73:.65,spec.bike?.91:spec.length+.12,.99,.41,0xff1723,.67))
  }
  let blob=card(g,shadowMat,0,.033,0,spec.width*2.71,spec.length*2.48);blob.rotation.x=-PI/2
- let a={id,g,body,blob,alt:0,paint,driver,wheels,lights,fronts,signals,spec,x,z,h,mode,v:0,slide:0,steer:0,damage:0,fuel:67+rand()*32,last:-10,turn:0,cruise:9+rand()*7,stuck:0}
+ let a={id,g,body,blob,alt:0,paint,driver,wheels,lights,fronts,beams:fronts.map(l=>roadBeam(g,l)),signals,spec,x,z,h,mode,v:0,slide:0,steer:0,damage:0,fuel:67+rand()*32,last:-10,turn:0,cruise:9+rand()*7,stuck:0}
+ if(spec.mclaren720)a.airBrake=body.getObjectByName('airBrake')
+ if(spec.bike||spec.formula)a.racer=raceDriver(g,spec.bike)
  if(id===7)equipCruiser(a)
  g.rotation.y=-h;cars.push(a);return a
 }
@@ -1689,7 +2322,7 @@ function resize(){
 }
 addEventListener('resize',resize);resize()
 // Reuse three local lights across the city to keep the shader cost bounded.
-const fixtures=[]
+const fixtures=[...cityLights]
 for(const post of poles){
  if(post.kind==='streetlight'||post.kind==='floodlight'){
   const street=post.kind==='streetlight'
@@ -1852,7 +2485,7 @@ function aftermath(dt){
  const a=accident
  a.time+=dt;debris(dt*(a.time<.9?.39:.86))
  cam.position.copy(a.origin);cam.position.y+=min(2,a.time*1.1)
- cam.lookAt(a.target);headlights.intensity=0
+ cam.lookAt(a.target);headlights.intensity=rightHeadlight.intensity=0
  render()
  if(a.time>=2.35){
   show('crash','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Run ended</div><h2>'+(a.lethal?'Fatal crash':'Car totaled')+'</h2><p>'+player.spec.name+' &nbsp; · &nbsp; '+Math.round(a.dv*3.6)+' km/h change in speed</p><p>Your cash, garage and outfit are safe. Any getaway bag is lost.</p><button data-restart>Respawn &nbsp; ↵</button>')
@@ -1927,7 +2560,7 @@ function crush(a,x,z,speed){
 function repair(a){
  a.body.traverse(o=>{if(o.userData.original){o.geometry.dispose();o.geometry=o.userData.original;delete o.userData.original}
  if(o.material===cracked)o.material=glass})
- a.wheels.forEach((w,i)=>{w.position.set((i<2?-1:1)*(a.spec.width-.137),a.id===11?.42:.35,(i%2?1:-1)*a.spec.length*.613);w.userData.bend=0})
+ a.wheels.forEach((w,i)=>{w.position.set(a.spec.bike?0:(i<2?-1:1)*(a.spec.width-.137),[11,16].includes(a.id)?.42:.35,(i%2?1:-1)*a.spec.length*.613);w.userData.bend=0})
  for(let l of [...a.lights,...a.fronts])l.userData.smashed=false
  a.damage=0;a.last=-10;a.kick=a.roll=0;a.broken=false
  a.body.rotation.set(0,0,0)
@@ -1937,21 +2570,30 @@ function sync(a,dt){
  if(a===foot||a.broken)return
  a.blob.visible=!a.flight
  if(a.flight)for(let jet of a.jets.children)jet.scale.y=clamp(1+a.lift*.023+.11*sin(clock*29),.42,1.8)
- a.driver.visible=a!==player&&a.mode!=='parked'
+ if(a.racer)a.racer.visible=a===player||a.mode!=='parked'
+ a.driver.visible=!a.racer&&a!==player&&a.mode!=='parked'
  const recoil=Number.isFinite(a.impact)?cos((clock-a.impact)*19)*Math.exp(-(clock-a.impact)*5):0
  a.body.rotation.z=mix(a.body.rotation.z,clamp(a.flight?0:a.steer*a.v*.009,-.072,.072)+(a.roll||0)*recoil,min(1,dt*27))
+ if(a.airBrake){
+  const speed=abs(a.v),braking=speed>20&&a.acc< -6
+  a.airBrake.rotation.x=approach(a.airBrake.rotation.x,braking?-.98:speed>46?-.22:0,dt*3)
+  a.airBrake.position.y=.826-.109*a.airBrake.rotation.x
+ }
  a.body.rotation.x=mix(a.body.rotation.x,clamp((a.acc||0)*.0028,-.065,.056)+(a.kick||0)*recoil,min(1,dt*27))
  for(let [i,w] of a.wheels.entries()){
  if(a.flight){
   w.rotation.set(0,0,(i<2?1:-1)*min(1,a.alt/3)*PI/2,'YXZ')
   continue
  }
- w.rotation.y=(i<2?PI:0)-(i%2?0:a.steer)
- w.rotation.x+=a.v*dt/w.position.y*(i<2?1:-1)
+ w.rotation.y=(!a.spec.bike&&i<2?PI:0)-(i%2?0:a.steer)
+ w.rotation.x+=a.v*dt/w.position.y*(!a.spec.bike&&i<2?1:-1)
  w.rotation.z=w.userData.bend||0}
  a.fronts.forEach((o,i)=>{
   o.visible=!o.userData.smashed&&a.mode!=='parked'&&a.damage<90
-  o.material.opacity=.12+night*.82
+  o.material.opacity=.1+dusk*1.24
+  const beam=a.beams[i]
+  beam.visible=o.visible&&!a.flight&&dusk>.01
+  beam.material.opacity=dusk*(a===player?.42:.31)
   a.signals[i].visible=!!(a.indicate&&(i===1?1:-1)===a.indicate&&sin(clock*9)>0)
  })
  a.lights.forEach((l,i)=>{l.visible=!l.userData.smashed;l.material.opacity=a.mode==='cop'?.55+.4*sin(clock*18+i*PI):a.acc< -3||a===player&&keys.Space?1.45:a.mode==='parked'?0:.33+night*.33
@@ -1976,7 +2618,12 @@ function pushBox(x,z,r,b){
 }
 // Remove only outward motion. Parallel travel and the drive back are unrestricted.
 function softEdge(a,dt){
- const dx=a.x-clamp(a.x,west-14,east+14),dz=a.z-clamp(a.z,north-14,south+14)
+ let dx=a.x-clamp(a.x,west-14,east+14),dz=a.z-clamp(a.z,north-14,south+14)
+ if(onIsland(a)){
+  const r=shoreRadius(a.x,a.z)
+  if(r<=188)return
+  dx=(a.x-islandX)*(1-188/r);dz=(a.z-clamp(a.z,-520,612))*(1-188/r)
+ }
  const d=hypot(dx,dz)
  if(!d)return
  const nx=dx/d,nz=dz/d,s=sin(a.h),c=cos(a.h),walk=a===foot
@@ -2085,7 +2732,7 @@ function resolve(a,b,wall){
  let r=radius(A,nx,nz)-depth*.5
  bump(a,nx,nz,depth,0,b,0,A.x-r*nx-u*nz,A.z-r*nz+u*nx)
 }
-const masses=[960,1450,1870,1210,1490,1510,1850,1920,1410,1480,1740,2360,1520,2040,1850,1160]
+const masses=[960,1450,1870,1210,1490,1510,1850,1920,1410,1480,1740,2360,1520,2040,1850,1160,2580,1670,1620,2490,1995,1330,10500,2480,202,798,2570,1419]
 function bump(a,nx,nz,dep,offset,b,otherOffset,px,pz){
  if(a.broken||b?.broken)return
  if(px===undefined){px=a.x+sin(a.h)*offset-nx*a.spec.width;pz=a.z-cos(a.h)*offset-nz*a.spec.width}
@@ -2176,7 +2823,7 @@ const keys={},held=(...codes)=>+codes.some(c=>keys[c]),approach=(a,b,k)=>a+clamp
 function flightToggle(){
  const a=player
  if(a.id!==14)return notify('Flight is available in the Tesla Roadster')
- if(!a.flight&&(inGarage(a.x,a.z)||colliders.some(b=>!b.down&&b.walls&&abs(a.x-b.x)<b.w&&abs(a.z-b.z)<b.d)))return notify('Drive outside to take off')
+ if(!a.flight&&(inGarage(a.x,a.z)||hangars.some(b=>abs(a.x-b.x-19)<19&&abs(a.z-b.z)<25)||colliders.some(b=>!b.down&&b.walls&&abs(a.x-b.x)<b.w&&abs(a.z-b.z)<b.d)))return notify('Drive outside to take off')
  if(a.flight){
   a.landing=!a.landing||!a.fuel
   a.pad=null;a.targetY=a.alt
@@ -2200,6 +2847,7 @@ function flightToggle(){
  tone(640,.38)
 }
 function skyFloor(x,z){
+ if(hangars.some(b=>abs(x-b.x-19)<22&&abs(z-b.z)<28))return 14
  let floor=abs(x-46)<30&&abs(z-506)<28?10:0
  for(let b of colliders){
   if(b.down)continue
@@ -2210,7 +2858,7 @@ function skyFloor(x,z){
  return floor
 }
 function clearPad(a,x,z){
- return x>west-10&&x<east+10&&z>north-10&&z<south+10&&!skyFloor(x,z)&&
+ return (shoreRadius(x,z)<240||x>west-10&&x<east+10&&z>north-10&&z<south+10)&&!skyFloor(x,z)&&
   people.every(p=>hypot(x-p.x,z-p.z)>4)&&cars.every(o=>o===a||hypot(x-o.x,z-o.z)>5.8)
 }
 function landingPad(a){
@@ -2269,6 +2917,763 @@ function fly(a,dt){
  a.fuel=max(0,a.fuel-dt*(.23+abs(a.v)*.012+max(0,a.lift)*.021))
  transmission(a,dt,thrust>0)
 }
+// East Airfield flight session. The previous car stays parked during the sortie.
+// Flying wing with a sawtooth trailing edge and recessed exhausts.
+function makeSpirit(spec){
+ const g=group(scene),skin=std(0x414958,.59,.32,{side:T.DoubleSide}),edge=std(0x252933,.49,.33,{side:T.DoubleSide})
+ const seams=std(0x161c27,.74),canopy=std(0x173041,.15,.65)
+ for(const d of [-1,1]){
+  const wing=[],trailing=[]
+  for(const [x,z] of [[0,5.7],[1.4,4.6],[3.25,3],[5.9,5.44],[8.6,3.19],[11.4,5.62],[14.1,3.48],[21.5,8.55]]){
+   const front=-8.05+x*.724,y=2.42-x*.022,r=.12+1.22*Math.exp(-x*x/24)+.37*(1-x/22)
+   const point=(t,h)=>[d*x,y+r*h,mix(front,z,t)]
+   wing.push([point(0,0),point(.11,.46),point(.33,.86),point(.56,.71),point(.83,.23),point(1,0),point(.59,-.36),point(.19,-.24),point(0,0)])
+   trailing.push([point(.84,.24),point(1,.012)])
+   if(x>5)rod(g,seams,V(...point(.841,.26)),V(...point(1,.028)),.022)
+  }
+  surface(g,skin,wing);surface(g,edge,trailing)
+  rod(g,edge,V(0,2.42,-8.05),V(21.5*d,1.95,7.52),.079,8,.038)
+  ell(g,skin,d*3.45,3.13,-.62,1.52,.62,3.75)
+  ell(g,seams,d*3.46,3.33,-3.45,1.19,.328,.59)
+  for(const j of [-1,1]){
+   box(g,edge,d*3.55+j*.59,3.19,2.17,1.16,.23,1.68,.09).rotation.x=.31
+   box(g,seams,d*3.55+j*.59,3.35,2.01,.99,.131,.91,.055).rotation.x=.31
+  }
+  for(let j=0;j<4;j++)rod(g,edge,V(d*(7+j*2),2.66-j*.072,-1.62+j*1.52),V(d*(7+j*2),2.38-j*.05,3.49+j*.22),.018)
+  ell(g,d<0?red:flat(0x41ff93),d*21.47,1.98,7.89,.105,.126,.29)
+ }
+ ell(g,skin,0,3.25,-3.45,1.7,1.07,3.81)
+ ell(g,canopy,0,3.79,-5.21,1.31,.493,1.33)
+ rod(g,edge,V(0,4.06,-6.39),V(0,4.33,-4.9),.064)
+ for(const d of [-1,1])rod(g,edge,V(d*1.21,3.85,-5.7),V(d*.78,4.26,-5.14),.052)
+ bake(g)
+ const wheels=group(g)
+ for(const d of [-1,0,1]){
+  const z=d?1.17:-4.61,r=d?.48:.36
+  rod(wheels,steel,V(d*3,2.23,z),V(d*3,r,z),.13)
+  for(const side of [-1,1])for(const dz of d?[-.48,.48]:[0]){
+   const x=d*3+side*.26
+   cyl(wheels,rubber,x,r,z+dz,r,.36,20).rotation.z=PI/2
+   cyl(wheels,rim,x,r,z+dz,r*.56,.39,20).rotation.z=PI/2
+  }
+ }
+ bake(wheels)
+ const shadow=card(scene,shadowMat,0,.062,0,42,16);shadow.rotation.x=-PI/2
+ g.visible=shadow.visible=false
+ return {g,wheels,shadow,flight:true,spec,damage:0,slide:0,fuel:100}
+}
+const bombs=[],shockRing=new T.RingGeometry(.94,1,48)
+const flareCore=flat(0xfff3bc),flareEdge=flat(0xff7719),ash=std(0x39333b,1)
+const flameSkins=[0xff4d08,0xff9c23,0xffe68a].map(color=>std(color,.85,0,{emissive:color,emissiveIntensity:.37}))
+const bombFin=new T.BoxGeometry(.12,.91,.45)
+function releaseBomb(a){
+ if(a.phase!=='Flight'||a.alt<40)return notify('Climb to 40 m to drop a bomb')
+ if(!a.rounds)return notify('Bomb bay empty · Land and relaunch to reload')
+ if(clock<a.nextDrop)return
+ a.rounds--;a.nextDrop=clock+.5
+ const body=group(scene,a.x,a.alt+1,a.z)
+ ell(body,rim,0,0,0,.32,.32,1.06)
+ mesh(body,bombFin,yellow,0,0,.76)
+ mesh(body,bombFin,yellow,0,0,.76).rotation.z=PI/2
+ body.rotation.y=-a.h
+ bombs.push({body,vx:sin(a.h)*a.v,vz:-cos(a.h)*a.v,vy:0,time:0})
+ notify('Bomb released · Hold B to follow · '+a.rounds+' left',1.6)
+}
+function detonate(drop){
+ const b=drop.body,p=b.position
+ b.clear();b.rotation.set(0,0,0)
+ drop.time=.001
+ drop.ring=mesh(b,shockRing,flareCore)
+ drop.ring.rotation.x=-PI/2
+ drop.flash=glow(b,0,4,0,43,43,0xff922a,1)
+ drop.puffs=Array.from({length:16},(_,i)=>{
+  const cloud=ell(b,flareCore,0,0,0,1,1,1)
+  cloud.castShadow=false
+  return cloud
+ })
+ for(let i=0;i<24;i++){
+  const angle=i*2.4,v=5+rand()*16
+  const spark=new T.Mesh(chipGeo,flareEdge)
+  spark.scale.setScalar(.28+rand()*.36)
+  scatter(spark,p.x,p.y+1,p.z,v*cos(angle),v*sin(angle),5+rand()*13,.7+rand())
+ }
+ // Affect scenery within the expanding flash, including glass along block edges.
+ for(const block of colliders){
+  if(block.down||abs(block.x-p.x)>block.w+12||abs(block.z-p.z)>block.d+12)continue
+  if(block.pole&&p.y<block.top+12&&distance(block,p)<12){
+   const dir=atan2(block.x-p.x,block.z-p.z)
+   knockDown(p,block,16*sin(dir),16*cos(dir),24)
+  }
+  if(block.walls&&p.y<16)for(const pane of block.walls){
+   if(!pane.down&&distance(pane,p)<12)removePane(pane)
+  }
+ }
+}
+function updateBombs(dt){
+ for(let i=bombs.length-1;i>=0;i--){
+  const drop=bombs[i],b=drop.body,p=b.position
+  if(drop.time){
+   const t=drop.time+=dt
+   if(t>3.5){drop.flash.material.dispose();b.removeFromParent();bombs.splice(i,1);continue}
+   drop.flash.material.opacity=max(0,1.6-1.9*t)
+   drop.ring.visible=t<.52
+   drop.ring.scale.setScalar(1+22*t)
+   drop.puffs.forEach((cloud,j)=>{
+    const u=t/(2.4+j*.07),r=(2+j%6)*min(1,t*4)+u*3
+    cloud.material=t<.12?flareCore:t<.32+j*.042?flameSkins[j%3]:ash
+    cloud.position.set(cos(j*2.4)*r,t*(3+j%5),sin(j*2.4)*r)
+    cloud.scale.setScalar(max(0,1-u)*min(1,t*6)*(2.3+j%4))
+   })
+   continue
+  }
+  drop.vy-=29*dt
+  p.x+=drop.vx*dt;p.z+=drop.vz*dt;p.y+=drop.vy*dt
+  drop.vx*=1-dt*1.85;drop.vz*=1-dt*1.85
+  b.rotation.order='YXZ';b.rotation.x=atan2(drop.vy,hypot(drop.vx,drop.vz))
+  const floor=skyFloor(p.x,p.z)
+  if(p.y>floor+.12)continue
+  p.y=floor+.12
+  detonate(drop)
+ }
+}
+// Slim single-engine fuselage, wingtip tanks and an all-moving T-tail profile.
+function starfighterBody(g,foil){
+ const alloy=std(0xc4ccd1,.32,.61,{side:T.DoubleSide}),orange=std(0xff591a,.38,.27)
+ const trim=std(0x485568,.42,.52,{side:T.DoubleSide}),radome=std(0xf4eee0,.39,.18,{side:T.DoubleSide})
+ const y=1.81
+ const sections=[[-8.23,.025],[-7.53,.21],[-6.52,.41],[-5.87,.48],[-4.39,.568],[-2.4,.619],[-1.2,.695],[1.8,.71],[4.3,.674],[6.6,.585],[7.18,.56]]
+ const rows=sections.map(([z,r])=>Array.from({length:33},(_,i)=>[r*cos(i*PI/16),y+r*sin(i*PI/16),z]))
+ surface(g,radome,rows.slice(0,4));surface(g,alloy,rows.slice(3))
+ rod(g,steel,V(0,y,-8.19),V(0,y,-9.18),.031,8,.009)
+ ell(g,trim,0,2.19,-4.93,.422,.214,1.32)
+ ell(g,alloy,0,2.31,-2.16,.454,.34,2.45)
+ ell(g,std(0x184264,.1,.55),0,2.34,-4.05,.413,.512,1.187)
+ for(const z of [-4.56,-3.48]){
+  const point=i=>V(.392*cos(i*PI/12),2.34+.475*sin(i*PI/12),z)
+  for(let i=0;i<12;i++)rod(g,alloy,point(i),point(i+1),.025)
+ }
+ for(const d of [-1,1]){
+  const x=d*3.34
+  ell(g,alloy,d*.558,y,-.38,.405,.51,2.43)
+  ell(g,black,d*.67,y,-2.23,.297,.432,.281)
+  rod(g,trim,V(d*.577,y,-2.25),V(d*.577,y,-2.91),.253,20,.009)
+  const wing=foil([[d*.5,-.94],[x,.64],[x,1.67],[d*.48,1.95]],radome)
+  wing.position.y=y;wing.rotation.z=-d*.14
+  rod(g,trim,V(d*.73,1.79,1.39),V(x,1.43,1.29),.015)
+  ell(g,alloy,x,1.35,.72,.267,.267,2.38)
+  for(const j of [-1,1]){
+   cyl(g,orange,x,1.35,.72+j*1.33,.233,.46,24,j>0?.205:.25).rotation.x=PI/2
+  }
+  foil([[x,2.2],[x+d*.55,2.87],[x,2.74]],orange).position.y=1.35
+  ell(g,d<0?red:aqua,x+d*.255,1.36,.65,.065,.058,.144)
+  foil([[d*.035,5.62],[d*1.86,6.74],[d*1.86,7.48],[0,7.65]],alloy).position.y=4.08
+  label(g,'104',d*.094,3.51,6.57,.87,.36,d*PI/2,'#162132','#e1e4df')
+  label(g,'GM-104',d*.705,1.89,2.83,1.32,.34,d*PI/2,'#162132','#cbd1d6')
+ }
+ foil([[2.32,2.67],[2.59,4.31],[4.1,6.03],[4.1,7.61],[2.24,6.77]],alloy,true)
+ foil([[3.76,5.64],[4.1,6.03],[4.1,7.61],[3.76,7.46]],orange,true).scale.x=1.18
+ foil([[1.34,4.71],[1.27,6.46],[.79,6.61],[.81,5.91]],trim,true)
+ for(const [m,r,z,len] of [[steel,.578,7.04,.62],[rim,.549,7.49,.42],[black,.476,7.72,.074]])
+  cyl(g,m,0,y,z,r,len,32,r*.958).rotation.x=PI/2
+}
+function makeJet(spec){
+ const twin=spec.key==='su57'
+ const g=group(scene),skin=std(twin?0x739abb:0x919eaa,.47,.39),slate=std(twin?0x283f59:0x445467,.42,.42),trim=std(0xd8e2e9)
+ function foil(points,mat,fin=false){
+  const shape=new T.Shape(points.map(([u,v])=>new T.Vector2(u,v)))
+  const geo=new T.ExtrudeGeometry(shape,{depth:.092,bevelThickness:.026,bevelSize:.032,bevelSegments:1})
+  geo.translate(0,0,-.046);geo.rotateX(PI/2)
+  if(fin)geo.rotateZ(PI/2)
+  return mesh(g,geo,mat)
+ }
+ const star=spec.key==='starfighter'
+ if(star)starfighterBody(g,foil)
+ else fighterBody(g,foil,twin,skin,slate,trim)
+ bake(g)
+ const plume=group(g,0,1.81,star?7.77:twin?7.23:7.08)
+ for(const engine of (twin?[-1.32,1.32]:[0]))
+ for(const [color,r,len] of [[0x60adff,.5,3.55],[0xffeabc,.31,2.03]]){
+  const flame=mesh(plume,new T.ConeGeometry(r,len,24),new T.MeshBasicMaterial({color,transparent:true,opacity:.62,depthWrite:false,blending:T.AdditiveBlending}),engine,0,len/2)
+  flame.rotation.x=PI/2
+ }
+ const wheels=group(g)
+ for(const d of [-1,0,1]){
+  const z=d?1.24:-3.12,r=d?.337:.25
+  rod(wheels,trim,V(d*.49,1.63,z+.32),V(d*1.22,r,z),.077)
+  cyl(wheels,black,d*1.22,r,z,r,.231,18).rotation.z=PI/2
+  cyl(wheels,silver,d*1.22,r,z,r*.55,.245,18).rotation.z=PI/2
+ }
+ const shadow=card(scene,shadowMat,0,.062,0,11,17);shadow.rotation.x=-PI/2
+ g.visible=shadow.visible=false
+ return {g,wheels,plume,shadow,flight:true,spec,damage:0,slide:0,fuel:100}
+}
+function fighterBody(g,foil,twin,skin,slate,trim){
+ const canopy=std(0x365771,.12,.66,{transparent:true,opacity:.79})
+ const rows=[]
+ for(const [z,y,w,r] of [[-7.5,1.55,.025,.03],[-6.6,1.6,.29,.285],[-5.3,1.68,.48,.45],[-4.1,1.77,.57,.51],[-2.5,1.88,.71,.62],[-1,1.86,.93,.76],[1,1.83,1.04,.87],[3.4,1.81,.905,.83],[5.55,1.8,.724,.728],[6.45,1.8,.675,.676]]){
+  rows.push(Array.from({length:33},(_,i)=>[w*cos(i*PI/16),y+r*sin(i*PI/16),z]))
+ }
+ surface(g,slate,rows.slice(0,3));surface(g,skin,rows.slice(2))
+ if(!twin){
+ ell(g,skin,0,1.21,-.39,.79,.59,3.2)
+ ell(g,slate,0,1.23,-3.28,.702,.43,.47)
+ ell(g,black,0,1.24,-3.46,.63,.35,.366)
+ }
+ ell(g,black,0,2.14,-2.96,.594,.443,1.93)
+ ell(g,canopy,0,2.22,-2.96,.58,.71,1.88)
+ ell(g,slate,0,2.47,-2.91,.29,.342,.306)
+ ell(g,black,0,2.48,-3.05,.27,.2,.244)
+ for(let i=0;i<14;i++){
+  const point=j=>V(.59*cos(j*PI/14),2.26+.69*sin(j*PI/14),-2.46)
+  rod(g,slate,point(i),point(i+1),.037)
+ }
+ if(twin){
+  const ice=std(0xbecee0,.47,.22)
+  for(const d of [-1,1]){
+   function panel(points,m,y){
+    const part=foil(points.map(([x,z])=>[d*x,z]),m)
+    part.position.y=y
+    return part
+   }
+   panel([[.22,-5.14],[2.16,-2.47],[6.68,2.21],[6.24,3.38],[2.03,4.91],[.15,4.56]],skin,1.96)
+   panel([[1.29,4.29],[3.98,5.78],[3.66,6.62],[1.33,7.41]],slate,1.77)
+   panel([[.43,-4.81],[2.22,-2.4],[1.92,-1.44],[.44,-2.14]],slate,2.075)
+   panel([[2.04,-2.35],[6.65,2.23],[6.25,3.36],[5.85,2.88],[6.14,2.29]],ice,2.045)
+   panel([[2.1,-.63],[3.78,.88],[3.27,.88],[3.27,1.36],[2.15,1.36]],slate,2.044)
+   panel([[3.05,3.12],[4.94,2.76],[4.94,3.18],[4.46,3.18],[4.46,3.48],[3.05,3.76]],ice,2.044)
+   const x=d*1.32
+   ell(g,skin,x,1.79,1.99,.797,.81,5.32)
+   box(g,slate,x,1.46,-2.59,1.43,.96,1.18,.18)
+   box(g,black,x,1.46,-3.146,1.24,.765,.181,.086)
+   const fin=foil([[0,3.07],[2.89,5.49],[2.64,6.56],[0,6.22]],slate,true)
+   fin.position.set(d*1.77,2.02,0);fin.rotation.z=-d*.405
+   const cap=foil([[2.54,5.215],[2.9,5.5],[2.65,6.56],[2.36,6.52]],ice,true)
+   cap.position.copy(fin.position);cap.rotation.z=fin.rotation.z;cap.scale.x=1.19
+   for(const [m,r,z,len] of [[steel,.681,6.25,1.48],[rim,.61,7,.41],[black,.528,7.17,.1]])
+    cyl(g,m,x,1.81,z,r,len,32,r*.933).rotation.x=PI/2
+   ell(g,d<0?red:aqua,d*6.62,2.03,2.26,.079,.078,.136)
+  }
+ }else{
+ for(const d of [-1,1]){
+  foil([[d*.46,-4],[d*1.44,-1.19],[d*4.86,2.01],[d*4.86,2.93],[d*.62,3.3]],skin).position.y=1.96
+  foil([[d*.65,3.49],[d*2.8,5.52],[d*2.72,6.75],[d*.57,6.05]],skin).position.y=1.6
+  rod(g,slate,V(d*4.86,1.96,1.54),V(d*4.86,1.96,3.27),.069)
+  rod(g,slate,V(d*1.25,2.039,2.43),V(d*4.76,2.039,2.51),.015)
+  rod(g,trim,V(d*1.37,2.04,-1.16),V(d*4.81,2.04,2.06),.034)
+  ell(g,d<0?red:aqua,d*4.87,1.97,2.92,.093,.089,.138)
+  box(g,slate,d*.697,1.07,4.46,.078,.626,1.5).rotation.z=d*.29
+ }
+ foil([[2.31,1.2],[2.81,3.3],[4.95,5.35],[4.92,6.31],[2.27,5.83]],slate,true)
+ foil([[4.66,5.1],[4.97,5.36],[4.94,6.32],[4.66,6.28]],yellow,true).scale.x=1.22
+ for(const d of [-1,1])label(g,'GM  16',d*.086,3.79,5.25,1.22,.39,d*PI/2,'#ffffff','#445467')
+ for(const [m,r,z,len] of [[steel,.71,6.38,.68],[rim,.656,6.84,.4],[black,.564,7,.14]])
+  cyl(g,m,0,1.81,z,r,len,32,r*.916).rotation.x=PI/2
+ }
+}
+function makeAntonov(spec){
+ const g=group(scene),skin=std(0xf3f6fa,.34,.28,{side:T.DoubleSide}),blue=std(0x174baf),gold=std(0xffca14)
+ const sections=[[-12.6,1.82,.04,.04],[-12.35,1.89,.59,.56],[-11.79,2,.99,.94],[-10.78,2.19,1.26,1.29],[-9.6,2.29,1.36,1.52],[-7,2.33,1.42,1.58],[3.6,2.33,1.42,1.58],[6.2,2.48,1.28,1.43],[9,2.93,.89,.99],[11.4,3.19,.48,.563],[12.4,3.2,.033,.08]]
+ const nose=new T.Group()
+ for(const [part,rings] of [[nose,sections.slice(0,5)],[g,sections.slice(4)]])
+ surface(part,skin,rings.map(([z,y,w,h])=>Array.from({length:41},(_,i)=>[w*cos(i*PI/20),y+h*sin(i*PI/20),z])))
+ function panel(points,m,y,fin=false){
+  const shape=new T.Shape(points.map(([x,z])=>new T.Vector2(x,z)))
+  const geo=new T.ExtrudeGeometry(shape,{depth:.135,bevelThickness:.03,bevelSize:.03,bevelSegments:1})
+  geo.translate(0,0,-.0675);geo.rotateX(PI/2)
+  if(fin)geo.rotateZ(PI/2)
+  return mesh(g,geo,m,0,y,0)
+ }
+ const engines=[]
+ for(const d of [-1,1]){
+  for(const [m,offset,r] of [[blue,-.15,.103],[gold,.018,.062]]){
+   for(const [part,rings] of [[nose,sections.slice(0,5)],[g,sections.slice(4)]]){
+    const pts=rings.map(([z,y,w,h])=>V(d*w,y+offset,z))
+    mesh(part,new T.TubeGeometry(new T.CatmullRomCurve3(pts),40,r,6,false),m)
+   }
+  }
+  ell(g,skin,d*1.189,1.32,1.39,.572,.614,4.53)
+  for(let j=0;j<3;j++)box(nose,black,d*(.183+j*.333),3.065,-11.06+j*j*.163,.308,.294,.194,.051).rotation.y=-d*j*.45
+  label(g,'ANTONOV  225',d*1.412,2.83,-6.92,3.95,.498,d*PI/2,'#1247a4','#f2f5fe')
+  panel([[d*.538,-4.27],[d*13.1,1.9],[d*13.36,3.56],[d*4.08,1.92],[d*1.03,1.92]],skin,3.35)
+  rod(g,rim,V(d*1.17,3.37,-3.93),V(d*13.09,3.37,1.93),.078)
+  rod(g,steel,V(d*3.96,3.46,1.33),V(d*13.23,3.46,3.16),.024)
+  ell(g,d<0?red:aqua,d*13.32,3.39,3.35,.134,.12,.21)
+  panel([[0,8.54],[d*5.04,9.83],[d*5.02,11.91],[0,11.34]],skin,3.38)
+  panel([[1.93,10.07],[3.4,8.72],[6.74,10.86],[6.74,12.03],[2.24,11.95]],skin,0,true).position.x=d*4.79
+  for(const [m,y] of [[blue,5.84],[gold,6.17]])box(g,m,d*4.79,y,11.23,.223,.318,1.52)
+  label(g,'225',d*4.91,4.669,10.83,1.44,.56,d*PI/2,'#1247a4','#f2f5fe')
+  for(let j=0;j<3;j++){
+   const x=d*(3.51+2.876*j),z=-3.15+1.415*j
+   box(g,skin,x,2.83,z+.568,.243,1.04,1.91,.106)
+   const engine=group(g,x,2.068,z)
+   engines.push(engine.position.clone())
+   for(const [m,r,len,t] of [[skin,.658,2.01,0],[blue,.677,.327,-.8],[rim,.68,.129,-.99],[black,.608,.078,-1.066],[steel,.477,.681,1.12],[black,.412,.045,1.465]])
+    cyl(engine,m,0,0,t,r,len,28).rotation.x=PI/2
+   for(let n=0;n<15;n++)box(engine,rim,.336*cos(n*.419),.336*sin(n*.419),-1.114,.492,.039,.03).rotation.z=n*.419+.19
+   ell(engine,silver,0,0,-1.12,.153,.153,.155)
+  }
+ }
+ bake(g)
+ const wheels=group(g)
+ for(const d of [-1,1])for(let i=-1;i<7;i++){
+  const x=d*(i<0?.378:1.336),z=i<0?-8.32:-1.28+i*.812
+  rod(wheels,steel,V(x,.345,z),V(x,1.33,z),.074)
+  for(const q of [-1,1])for(const m of [rubber,rim])cyl(wheels,m,x+q*.122,.329,z,m===rim?.18:.329,m===rim?.23:.213,14).rotation.z=PI/2
+ }
+ bake(wheels)
+ const shadow=card(scene,shadowMat,0,.064,0,27,26);shadow.rotation.x=-PI/2
+ g.visible=shadow.visible=false
+ // The nose and ramp move independently of the static airframe.
+ const hinge=group(g,0,3.81,-9.6)
+ hinge.add(nose);nose.position.set(0,-3.81,9.6)
+ bake(nose)
+ const ramp=group(g,0,1.26,-9.6)
+ box(ramp,steel,0,-.058,-3.16,1.98,.116,6.32)
+ for(const d of [-1,1]){
+  box(ramp,gold,d*.934,.018,-3.16,.078,.038,6.32)
+  for(let j=0;j<23;j++)box(ramp,rim,d*.54,.012,-.14-j*.273,.54,.022,.073)
+ }
+ bake(ramp)
+ const hold=group(g)
+ box(hold,steel,0,1.206,-2.3,2.04,.11,14.6)
+ box(hold,steel,0,2.3,4.92,2.08,2.24,.14)
+ for(const d of [-1,1]){
+  box(hold,gold,d*.91,1.27,-2.3,.057,.016,14.58)
+  box(hold,lamps,d*.653,3.476,-2.3,.085,.054,14.54)
+  for(let j=0;j<15;j++){
+   box(hold,rim,d*1.15,2.28,-9.49+j,.076,1.83,.08)
+   box(hold,silver,d*.49,1.265,-9.36+j,.636,.014,.09)
+  }
+ }
+ bake(hold)
+ const freight=group(g)
+ const pallets=[0xe08427,0x267eaa,0xc94e35].map((color,i)=>{
+  const pallet=group(freight)
+  box(pallet,0x754532,0,.069,0,1.52,.138,2.24)
+  box(pallet,color,0,.737,0,1.41,1.21,2.11,.037)
+  for(const d of [-1,1]){
+   box(pallet,steel,d*.481,.73,0,.07,1.262,2.16)
+   box(pallet,steel,0,.73,d*.674,1.45,1.262,.073)
+   box(pallet,white,0,.79,d*1.062,.46,.281,.025)
+   for(let k=0;k<=i;k++)box(pallet,black,(k-i/2)*.082,.79,d*1.079,.045,.179,.014)
+  }
+  bake(pallet)
+  return pallet
+ })
+ freight.visible=false;ramp.visible=false
+ return {g,wheels,engines,shadow,flight:true,spec,damage:0,slide:0,fuel:100,hinge,ramp,freight,pallets}
+}
+const freightDrops=[],chuteFabric=std(0xff6222,.6,0,{side:T.DoubleSide})
+function stageCargo(a,vehicle=false){
+ a.holdView=false;a.transport=vehicle;a.cargo=0;a.transfer=0;a.direction=0
+ a.freight.visible=true
+ for(const pallet of a.pallets)pallet.visible=!vehicle
+ if(vehicle){
+  const car=a.previous
+  cars.splice(cars.indexOf(car),1)
+  seatedHero.removeFromParent()
+  a.freight.add(car.g);car.g.visible=true
+  car.g.scale.setScalar(.71);car.g.rotation.set(0,PI,0)
+  if(car.racer)car.racer.visible=false
+  a.loads=[car.g]
+ }else a.loads=a.pallets.slice()
+ positionCargo(a)
+}
+function releaseVehicle(a,deliver){
+ const car=a.previous
+ scene.add(car.g);cars.push(car);car.g.scale.setScalar(1)
+ if(deliver)Object.assign(car,{x:a.x,z:a.z-19.5,h:0,bank:0,steer:0})
+ sync(car,0)
+ a.transport=false
+}
+function positionCargo(a){
+ // Slide the freight up the inclined deck, then retract the ramp before lowering the nose.
+ const t=a.transfer
+ a.hinge.rotation.x=1.84*(1-T.MathUtils.smoothstep(t,5.52,6.8))
+ a.ramp.visible=t<5.55
+ const stow=T.MathUtils.smoothstep(t,4.5,5.55)
+ a.ramp.scale.z=1-.93*stow
+ a.ramp.rotation.x=mix(-.192,.22,stow)
+ const fraction=T.MathUtils.smoothstep(t,0,4.5)
+ a.loads.forEach((load,i)=>{
+  const z=a.transport?mix(-19.5,-3.9,fraction):mix(-17.26,1.4,fraction)-i*3.29
+  const slope=clamp((z+15.8)/6.2,0,1)
+  load.position.set(0,.061+slope*1.219,z)
+  load.rotation.set(slope>0&&slope<1?-.192:0,a.transport?PI:0,0,'XYZ')
+ })
+}
+function transferCargo(a,dt,gas){
+ if(a.phase!=='Runway'&&a.phase!=='Parked')return false
+ if(gas&&a.phase==='Runway'&&a.transfer<6.8&&!a.direction)a.direction=1
+ if(a.direction){
+  a.transfer=clamp(a.transfer+a.direction*dt,0,6.8)
+  positionCargo(a)
+  if(a.transfer===6.8||a.transfer===0){
+   a.direction=0
+   a.cargo=a.transfer?a.loads.length:0
+   notify(a.transfer?'Load secured   •   Hold W to take off':'Unloaded at '+district(a.x,a.z)+'   •   F to exit',2)
+  }
+  return true
+ }
+ return a.transfer<6.8
+}
+function cargoAction(a){
+ if(a.direction)return
+ if((a.phase==='Runway'||a.phase==='Parked')&&!a.v){
+  if(!a.loads.length)return notify('Cargo hold empty')
+  a.holdView=false
+  a.direction=a.transfer? -1:1
+  return
+ }
+ if(a.transport)return notify('Land with L to unload your vehicle')
+ if(!a.cargo||a.phase!=='Flight'||a.alt<40)return notify('Drop cargo in flight above 40 m')
+ const drop=group(scene,a.x-10*sin(a.h),a.alt+1,a.z+10*cos(a.h))
+ const pallet=a.loads.pop()
+ drop.add(pallet);pallet.position.set(0,-.7,0)
+ const rig=group(drop)
+ for(const d of [-1,1])for(const q of [-1,1])rod(rig,white,V(d*.72,.62,q*1.02),V(d*1.96,5,q*1.96),.033)
+ const chute=mesh(rig,new T.SphereGeometry(2.82,24,10,0,PI*2,0,PI/2),chuteFabric,0,5,0)
+ chute.scale.y=.61
+ bake(rig)
+ freightDrops.push({drop,rig,pallet,t:0,floor:skyFloor(drop.position.x,drop.position.z)+.77})
+ a.cargo=a.loads.length;notify('Cargo released   •   '+a.cargo+' left',1)
+}
+function fallCargo(dt){
+ for(let i=freightDrops.length-1;i>=0;i--){
+  const f=freightDrops[i],p=f.drop.position
+  p.y=max(f.floor,p.y-dt*8)
+  if(p.y===f.floor&&((f.t+=dt)>5)){
+   f.drop.removeFromParent()
+   f.pallet.removeFromParent()
+   for(const o of f.rig.children)o.geometry.dispose()
+   freightDrops.splice(i,1)
+  }
+ }
+}
+const jetModels=new Map()
+function aircraftModel(index){
+ const spec=aircraft[index]
+ if(!jetModels.has(index))jetModels.set(index,spec.bomber?makeSpirit(spec):spec.cargo?makeAntonov(spec):makeJet(spec))
+ return jetModels.get(index)
+}
+function nearbyHangar(){
+ if(player.flight||!onIsland(player))return
+ return hangars.find(b=>player.x>b.x-36&&player.x<b.x+38&&abs(player.z-b.z)<24)
+}
+function updateHangars(dt){
+ for(const b of hangars){
+  const near=!player.flight&&player.x>b.x-42&&player.x<b.x+39&&abs(player.z-b.z)<25
+  const occupied=b.open>0&&cars.some(c=>!c.flight&&abs(c.x-b.x)<4&&abs(c.z-b.z)<25)
+  const next=approach(b.open,near||occupied||b.tow?1:0,dt*.68)
+  if(next!==b.open){
+   b.open=next;b.gate.down=next>.28
+   b.door.children.forEach((slat,i)=>{
+    const h=i+.5+next*10.8,t=clamp(h-9.5,0,PI/2)
+    slat.position.set(sin(t)*sin(t)+max(0,h-9.5-PI/2),min(h,9.5)+sin(t),0)
+    slat.rotation.z=-t
+   })
+  }
+  if(b.tow&&b.open===1){
+   b.tow=approach(b.tow,0,dt*.32)
+   positionStoredPlane(b)
+  }
+ }
+}
+function positionStoredPlane(b){
+ const a=aircraftModel(b.i)
+ const x=islandX+105-34*T.MathUtils.smoothstep(b.tow,0,1)
+ a.g.position.set(x,0,b.z);a.g.rotation.set(0,PI/2,0)
+ a.shadow.position.set(x,.061,b.z);a.shadow.rotation.z=-PI/2
+ b.hull.x=x;b.wings.x=x+2
+}
+function setStored(b,stored,tow=false){
+ const a=aircraftModel(b.i)
+ b.stored=stored;b.tow=tow?1:0
+ b.hull.down=b.wings.down=!stored
+ a.g.visible=a.shadow.visible=stored
+ if(!stored)return
+ if(a.plume)a.plume.visible=false
+ if(a.spec.cargo){
+  a.hinge.rotation.x=0;a.ramp.visible=a.freight.visible=false
+ }
+ a.wheels.scale.y=1;a.wheels.position.y=0
+ positionStoredPlane(b)
+}
+function storeLandedJet(){
+ const a=activeJet
+ if(!a.island||a.phase!=='Parked')return notify('Land at Palm Key and wait for a full stop')
+ if(a.spec.cargo&&(a.cargo||a.direction||a.transfer))return notify('Press E to finish unloading first')
+ const b=hangars[aircraft.indexOf(a.spec)]
+ if(cars.some(c=>c.x>b.x-20&&c.x<b.x+38&&abs(c.z-b.z)<23))return notify('Clear the hangar and apron first')
+ exitJet()
+ if(player!==foot)player.mode='parked'
+ player=foot;seatPlayer();avatar.visible=true
+ Object.assign(foot,{x:b.x-34,z:b.z+8,h:PI/2-.15,v:0,strafe:0,y:0,vy:0})
+ cameraHeading=foot.h;orbit=0;sync(foot,0);follow(0)
+ setStored(b,true,true);save()
+ notify(a.spec.short+'   •   Parking in H0'+(b.i+1),3)
+}
+function useHangar(b){
+ const spec=aircraft[b.i]
+ if(!gear[spec.key])return openHangar(b.i)
+ if(b.tow)return notify('Parking in progress')
+ if(b.stored)return launchJet(b.i)
+ if(player.x>b.x||cars.some(c=>c.x>b.x&&c.x<b.x+38&&abs(c.z-b.z)<23))return notify('Clear the bay and stand outside first')
+ setStored(b,true);save()
+ notify(spec.short+' stored   •   E to fly')
+}
+function restoreHangars(keys){
+ if(!Array.isArray(keys))return
+ for(const b of hangars){
+  const key=aircraft[b.i].key
+  if(gear[key]&&keys.includes(key))setStored(b,true)
+ }
+}
+let activeJet=null
+function launchJet(index=0){
+ if(travelBlocked())return
+ start()
+ if(!gear[aircraft[index].key])return openHangar(index)
+ if(hangars[index].stored){setStored(hangars[index],false);save()}
+ const a=activeJet=aircraftModel(index)
+ Object.assign(a,{previous:player,originIsland:onIsland(player),island:onIsland(player),x:onIsland(player)?islandX:east-46,z:onIsland(player)?710:south-50,v:0,h:0,alt:0,lift:0,bank:0,tilt:0,phase:'Runway',rounds:6,nextDrop:0,cargo:0,route:null,autoClimb:true})
+ if(player===foot)avatar.visible=false
+ else Object.assign(player,{mode:'parked',v:0,slide:0,turn:0,rolling:false})
+ if(a.spec.cargo){
+  a.delivery?.removeFromParent()
+  a.delivery=null
+  for(const p of a.pallets){
+   if(p.parent!==a.freight){
+    if(p.parent?.name==='delivered'){a.freight.add(p);continue}
+    const fresh=p.clone()
+    a.pallets[a.pallets.indexOf(p)]=fresh;a.freight.add(fresh)
+   }
+  }
+  stageCargo(a)
+ }
+ player=a;a.g.visible=true
+ cameraHeading=orbit=0
+ flyJet(0);follow(0)
+ notify(a.spec.cargo?'E Load freight   •   W Load and take off':district(a.x,a.z)+'   •   Hold W to take off',4)
+}
+function exitJet(){
+ const a=activeJet,carried=a.transport
+ if(a.transport){
+  if(a.phase==='Parked'&&(a.transfer||a.direction))return notify('Unload your vehicle with E before exiting')
+  releaseVehicle(a,a.phase==='Parked')
+ }else if(a.spec.cargo&&a.phase==='Parked'&&!a.transfer&&!a.direction&&a.loads.length){
+  a.delivery=group(scene,a.x,0,a.z)
+  a.delivery.name='delivered'
+  for(const pallet of a.loads)a.delivery.add(pallet)
+ }
+ a.g.visible=a.shadow.visible=false
+ if(a.phase==='Parked'&&a.island!==a.originIsland&&!carried){
+  a.previous=foot
+  Object.assign(foot,{x:a.x+4,z:a.z,h:PI/2,v:0,y:0,vy:0,strafe:0})
+  sync(foot,0)
+ }
+ player=a.previous;activeJet=null;seatPlayer()
+ if(player===foot)avatar.visible=true
+ else player.mode='player'
+ cameraHeading=player.h;orbit=0;follow(0)
+ notify(district(player.x,player.z)+'   •   '+jetShortcut(aircraft.indexOf(a.spec))+' to fly again')
+}
+function landJet(toIsland=false){
+ const a=activeJet
+ if(a.phase!=='Flight')return
+ a.island=toIsland;a.holdView=false
+ const x=toIsland?islandX:east-46,z=toIsland?710:south-80
+ // Approach from the south with a straight final segment over the runway.
+ a.route=new T.CatmullRomCurve3([V(a.x,a.alt,a.z),V(a.x+sin(a.h)*160,max(a.alt,118),a.z-cos(a.h)*160),
+  V(x-300,176,z+120),V(x-107,149,z+295),V(x,103,z+198),V(x,65,z),V(x,0,z-430)])
+ a.phase='Approach';a.travel=0;a.length=a.route.getLength()
+}
+function flyJet(dt){
+ const a=activeJet,up=held('Space')-held('ShiftLeft','ShiftRight')
+ const gas=held('KeyW','ArrowUp'),brake=held('KeyS','ArrowDown')
+ const loading=a.spec.cargo&&transferCargo(a,dt,gas)
+ const weight=a.spec.cargo?a.cargo*(a.transport?.32:.14):0
+ let turn=0
+ if(loading)a.v=0
+ else if(a.phase==='Runway'||a.phase==='Rollout'){
+  a.v=approach(a.v,a.phase==='Runway'&&gas&&!brake?77:0,dt*(brake?31:a.spec.cargo?10/(1+weight):19))
+  a.z-=dt*a.v
+  if(a.phase==='Runway'&&a.v>=66){a.phase='Flight';a.lift=14}
+  if(!a.v&&a.phase==='Rollout')a.phase='Parked'
+  if(a.phase==='Runway'&&a.z<(a.island?-630:north+170)){a.z=a.island?710:south-50;a.v=0}
+ }else if(a.phase==='Flight'){
+  a.v=approach(a.v,brake?52:gas?a.spec.speed:97,dt*(a.spec.cargo?16/(1+weight):a.spec.key==='starfighter'?41:32))
+  turn=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
+  const aheadX=a.x+sin(a.h)*a.v*1.35,aheadZ=a.z-cos(a.h)*a.v*1.35
+  if(aheadX<islandX-325||aheadX>east+110||aheadZ<north-110||aheadZ>south+110){
+   turn=clamp(angle(atan2(620-a.x,a.z-46)-a.h)*3,-1,1)
+  }
+  a.h+=dt*turn*(a.spec.bomber?.77:a.spec.cargo?.89:a.spec.key==='starfighter'?1.12:a.spec.key==='su57'?1.51:1.32)
+  a.x+=sin(a.h)*a.v*dt;a.z-=cos(a.h)*a.v*dt
+  const safe=max(28,skyFloor(a.x,a.z)+8,skyFloor(a.x+sin(a.h)*a.v*.45,a.z-cos(a.h)*a.v*.45)+8)
+  if(up)a.autoClimb=false
+  const climb=a.autoClimb?clamp((127-a.alt)*.58,0,a.spec.key==='starfighter'?38:27):up*(a.spec.key==='starfighter'?62:49)
+  a.lift=approach(a.lift,max(climb,min(59,(safe-a.alt)*4)),dt*86)
+  a.alt=clamp(a.alt+dt*a.lift,min(safe,a.alt+59*dt),310)
+ }else if(a.phase==='Approach'){
+  const t=a.travel/a.length
+  a.v=approach(a.v,t<.71?148:68,dt*32)
+  a.travel=min(a.length,a.travel+dt*a.v)
+  const u=a.travel/a.length,p=a.route.getPointAt(u),dir=a.route.getTangentAt(u)
+  const delta=angle(atan2(dir.x,-dir.z)-a.h)
+  a.h+=clamp(delta,-dt*2.8,dt*2.8);turn=clamp(delta*4,-1,1)
+  a.x=p.x;a.z=p.z;a.alt=max(0,p.y);a.lift=dir.y*a.v
+  if(u>=1){a.phase='Rollout';a.h=a.lift=0}
+ }
+ a.bank=mix(a.bank,-turn*((a.spec.cargo||a.spec.bomber)?.47:.93),dt*4)
+ a.tilt=mix(a.tilt,clamp(atan2(a.lift,max(1,a.v)),-.4,.46),dt*4)
+ a.g.position.set(a.x,a.alt,a.z);a.g.rotation.set(a.tilt,-a.h,a.bank,'YXZ')
+ a.wheels.scale.y=approach(a.wheels.scale.y,a.alt<43?1:.02,dt*2)
+ a.wheels.position.y=1.54*(1-a.wheels.scale.y)
+ if(a.plume){
+ a.plume.visible=a.v>3
+ a.plume.scale.z=(gas&&a.phase!=='Approach'?1:.29)+sin(clock*44)*.06
+ }
+ a.shadow.visible=a.alt<40;a.shadow.position.set(a.x,.062,a.z);a.shadow.rotation.z=a.h
+}
+$('falcon').onclick=()=>launchJet(0)
+$('su57').onclick=()=>launchJet(1)
+$('an225').onclick=()=>launchJet(2)
+$('spirit').onclick=()=>launchJet(3)
+$('starfighter').onclick=()=>launchJet(4)
+// An independent arcade mission keeps the player's place in Port Sol.
+let solarPass
+const scanPoints=[ [.34,.15,'FIELDS'],[-.2,-.39,'SWEAP'],[-.68,.32,'ISʘIS'],[.49,-.17,'WISPR'] ]
+function buildSolarPass(){
+ const space=new T.Scene(),lens=new T.OrthographicCamera(-10,10,5,-5,.1,100)
+ lens.position.z=21
+ const skyMat=new T.ShaderMaterial({
+  depthWrite:false,uniforms:{time:{value:0},aspect:{value:1}},
+  vertexShader:'varying vec2 coord;void main(){coord=position.xy;gl_Position=vec4(position.xy,1.,1.);}',
+  fragmentShader:`
+ varying vec2 coord;
+ uniform float time,aspect;
+ float hash(vec2 n){return fract(sin(dot(n,vec2(127.1,311.7)))*43758.54);}
+ float noise(vec2 p){
+  vec2 b=floor(p),u=fract(p);u=u*u*(3.-2.*u);
+  return mix(mix(hash(b),hash(b+vec2(1,0)),u.x),mix(hash(b+vec2(0,1)),hash(b+1.),u.x),u.y);
+ }
+ float plasma(vec2 p){
+  float f=0.;float k=.54;
+  for(int i=0;i<5;i++){f+=noise(p)*k;p=mat2(1.65,1.21,-1.21,1.65)*p+9.5;k*=.51;}
+  return f;
+ }
+ void main(){
+  vec2 p=vec2(coord.x*aspect,coord.y);
+  vec2 q=p-vec2(aspect+.56,-.46);
+  float r=length(q),a=atan(q.y,-q.x),t=time*.035,d=r-1.16;
+  float n=plasma(vec2(26.*a,d*6.-t));
+  vec3 c=vec3(.012,.023,.064)+vec3(.06,.041,.1)*noise(p*2.);
+  c+=vec3(1.,.32,.056)*(.12+.8*n)*exp(-max(0.,d)*3.3);
+  c+=vec3(1.,.49,.095)*exp(-abs(d)*19.)*(.8+n);
+  c+=smoothstep(.997,1.,hash(floor(p*320.)))*smoothstep(.1,.7,d);
+  if(d<.015){
+   float m=plasma(q*9.+t+plasma(q*7.-t)*3.);
+   float v=plasma(q*49.+m*5.-t);
+   vec3 disc=mix(vec3(.86,.055,.006),vec3(1.3,.83,.14),smoothstep(.17,.86,m*v+.25*v));
+   disc+=vec3(.28,.5,.48)*exp(-abs(d)*65.);
+   c=mix(c,disc,1.-smoothstep(-.005,.004,d));
+  }
+  gl_FragColor=vec4(c,1.);
+ }`})
+ const background=new T.Mesh(new T.PlaneGeometry(2,2),skyMat)
+ background.frustumCulled=false;background.renderOrder=-10;space.add(background)
+ const key=new T.DirectionalLight(0xffce80,5),fill=new T.DirectionalLight(0xc4e5ff,2.5)
+ key.position.set(6,-1,-3);fill.position.set(-3,2,5)
+ space.add(key,fill,new T.HemisphereLight(0xffefd6,0x485c90,1.13))
+ const craft=group(space),foil=std(0xd99b40,.35,.59),carbon=std(0x343846),cell=std(0x1f4595,.28,.3)
+ // Local +X points at the Sun. The instruments sit behind the shield.
+ function disc(m,x,r,h){const o=cyl(craft,m,x,0,0,r,h,32);o.rotation.z=PI/2}
+ disc(carbon,.71,.977,.153);disc(white,.805,.994,.062)
+ disc(foil,-.19,.448,.994);disc(steel,-.724,.416,.082)
+ for(let j=0;j<8;j++){
+  const angle=j*PI/4,y=cos(angle),z=sin(angle)
+  rod(craft,silver,V(.28,y*.31,z*.31),V(.65,y*.769,z*.769),.026)
+  if(j%2)rod(craft,rim,V(.555,y*.285,z*.285),V(.743,y*1.675,z*1.675),.017)
+  box(craft,foil,-.121,y*.443,z*.443,.622,.13,.224).rotation.x=angle
+ }
+ for(const d of [-1,1]){
+  const wing=group(craft,-.24,d*.43,0)
+  wing.rotation.z=d*.26
+  box(wing,silver,0,d*.77,0,.612,1.56,.05)
+  for(let j=0;j<7;j++)for(let k=-1;k<=1;k++)box(wing,cell,k*.188,d*(.135+j*.214),.038,.17,.195,.022)
+  rod(craft,silver,V(-.67,.13*d,0),V(-2.37,0,0),.025)
+ }
+ rod(craft,silver,V(-.63,0,0),V(-2.88,0,0),.043)
+ box(craft,foil,-2.63,0,0,.27,.187,.18)
+ box(craft,black,-.329,.04,.494,.576,.32,.147,.041)
+ label(craft,'NASA',-.329,.04,.571,.475,.151,0,'#ffffff','#153fa9')
+ bake(craft)
+ const target=group(space,0,0,-1.9)
+ const cyan=flat(0x5af8fc)
+ mesh(target,new T.TorusGeometry(1.11,.028,6,80),cyan)
+ for(let i=0;i<16;i++){
+  const a=i*PI/8
+  box(target,cyan,1.24*cos(a),1.24*sin(a),0,i%4?.064:.23,.03,.03).rotation.z=a
+ }
+ const arc=mesh(target,new T.RingGeometry(1.31,1.405,96),flat(0xffd472))
+ arc.rotation.z=PI/2
+ const dust=new T.BufferGeometry(),pts=[]
+ for(let i=0;i<340;i++)pts.push((i*1.618%1)*36-18,(i*.731%1)*12-6,-3)
+ dust.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+ const wind=new T.Points(dust,new T.PointsMaterial({color:0xffcc85,size:1.6,sizeAttenuation:false,transparent:true,opacity:.63}))
+ space.add(wind)
+ return {space,lens,craft,target,arc,skyMat,wind}
+}
+function startProbe(){
+ if(travelBlocked())return
+ start();show('solar');$('overlay').hidden=true;$('hud').hidden=true;$('mission').hidden=false
+ const p=solarPass??=buildSolarPass()
+ Object.assign(p,{x:-.4,y:0,t:0,index:0,scan:0})
+ solarFrame(0)
+}
+function solarFrame(dt){
+ const p=solarPass,aspect=innerWidth/innerHeight
+ p.t+=dt;p.skyMat.uniforms.time.value=p.t;p.skyMat.uniforms.aspect.value=aspect
+ p.lens.left=-5*aspect;p.lens.right=5*aspect;p.lens.updateProjectionMatrix()
+ const dx=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft'),dy=held('KeyW','ArrowUp')-held('KeyS','ArrowDown')
+ const stride=dt*.78/max(1,hypot(dx,dy))
+ p.x=clamp(p.x+dx*stride/aspect,-.8,.8);p.y=clamp(p.y+dy*stride,-.64,.64)
+ p.craft.position.set(5*aspect*p.x,5*p.y,0)
+ p.craft.rotation.set(.27*sin(p.t*.67),.59,atan2(-.46-p.y,aspect*(1-p.x)+.56),'ZYX')
+ p.craft.scale.setScalar(min(.763,.49*aspect))
+ const pos=p.wind.geometry.attributes.position
+ for(let i=0;i<pos.count;i++){
+  let x=pos.getX(i)-dt*(2+i%9)
+  if(x< -18)x+=36
+  pos.setX(i,x)
+ }
+ pos.needsUpdate=true
+ const point=scanPoints[p.index]
+ if(point){
+  const [x,y,name]=point
+  p.target.visible=true;p.target.position.set(x*5*aspect,y*5,-1.9)
+  p.target.rotation.z=p.t*.24
+  const inside=hypot((p.x-x)*aspect,p.y-y)<.225
+  p.scan=inside?min(1,p.scan+dt*.88):0
+  p.arc.geometry.setDrawRange(0,6*Math.floor(96*p.scan))
+  html('sample',name+' &nbsp; / &nbsp; '+(inside?'Scanning '+Math.round(100*p.scan)+'%':'Enter the cyan ring'))
+  if(p.scan>=1){
+   p.index++;p.scan=0
+   if(p.index===scanPoints.length){
+    p.target.visible=false;money+=150;save()
+    html('sample','Data transmitted &nbsp; · &nbsp; +$150')
+   }
+  }
+ }
+ html('scanCount',p.index+' / 4 SAMPLES')
+ renderer.render(p.space,p.lens)
+}
+function exitProbe(){
+ $('mission').hidden=true;$('hud').hidden=false
+ show('');hud();render()
+}
+$('parker').onclick=startProbe
 function startPagani(){
  if(active)return
  player.mode='parked'
@@ -2347,15 +3752,17 @@ function occupied(x,z){
 function drive(a,dt){
  const x0=a.x,z0=a.z
  if(a.flight){fly(a,dt);clearWalkers(a,x0,z0);return}
- const {power,speed,grip}=a.spec,isPlayer=a===player,drift=isPlayer&&keys.Space
+ const {power,speed}=a.spec,isPlayer=a===player,drift=isPlayer&&keys.Space
+ const grip=a.spec.grip*(isPlayer&&gear.suspension?1.15:1)
  let gas=held('KeyW','ArrowUp')-held('KeyS','ArrowDown'),steer=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
  let velocity=abs(a.v),braking=gas*a.v<-.25
  if(!isPlayer){gas=0;steer=0}
  const dirt=wheelSurface(a)*(isPlayer&&gear.tires?.5:1),traction=1-.55*dirt
  const lock=.59/(1+velocity*.038)
- a.steer=approach(a.steer,steer*lock,dt*(steer?1.94:3.35))
+ a.steer=approach(a.steer,steer*lock,dt*(steer?1.94:3.35)*(isPlayer&&gear.steering?1.3:1))
  const gripLimit=clamp((grip*2.5+5)/max(1,velocity),.51,1.66)*traction
  const yaw=clamp(a.v*Math.tan(a.steer)/(a.spec.length*1.226),-gripLimit,gripLimit)*(drift?1.48:1)
+ if(a.spec.bike)a.bank=mix(a.bank||0,clamp(-yaw*a.v*.025,-.66,.66),dt*7)
  a.h+=yaw*dt;spin(a,dt)
  a.slide-=yaw*a.v*dt*(drift?1.05:.65)
  a.slide*=Math.exp(-dt*(drift||clock-a.last<.48?1.75:grip*(1-a.damage*.003)*(1-.71*dirt)))
@@ -2363,10 +3770,11 @@ function drive(a,dt){
  if(isPlayer&&gear.nitro&&(!boost||runningEffect('nitroShot')))nitro=min(3,nitro+dt/3)
  let prev=a.v
  transmission(a,dt,gas&&!braking)
- if(braking)a.v=approach(a.v,0,dt*(a.id===15?39+.14*velocity:24)*traction*(isPlayer&&gear.brakes?1.35:1))
+ if(braking)a.v=approach(a.v,0,dt*(a.id===22?45+.19*velocity:a.id===15?39+.14*velocity:24)*traction*(isPlayer&&gear.brakes?1.35:1))
  else if(gas&&a.fuel>0&&a.damage<100){
  let vMax=gas<0?13:speed
- let pull=(a.id===12||a.id===15)&&gas>0?power*(1-.24*(velocity/speed)**2)+velocity*velocity*.00076:power*max(0,1-(velocity/vMax)**2)
+ let pull=(a.id===12||a.id===15||a.id===20||a.id===22||a.id===23||a.spec.bike||a.spec.formula||a.spec.phantom||a.spec.mclaren720)&&gas>0?power*(1-.24*(velocity/speed)**2)+velocity*velocity*.00076:power*max(0,1-(velocity/vMax)**2)
+ if(a.id===22)pull*=gas<0?.14:.33+.67*clamp(velocity/79,0,1)
  if(a.id===15)pull*=gas<0?.31:.42+.58*clamp((velocity-8)/50,0,1)
  // Loose ground limits wheel thrust even on the high-power runway cars.
  if(isPlayer&&gear.turbo&&gas>0)pull*=1.25
@@ -2376,9 +3784,9 @@ function drive(a,dt){
  a.v+=gas*pull*(a.shift?.28:1)*dt*(1-.0058*a.damage)
  }
  a.v=approach(a.v,0,dt*(dirt*(1.25+.013*velocity*velocity)+(drift?10*traction:!isPlayer?7:gas?.27:1.9)+abs(a.steer)*velocity*.29+velocity*velocity*.00076))
- if(a.id===12||a.id===15)a.v=min(speed,a.v)
- if(isPlayer&&a.id===15&&a.v>=speed&&prev<speed){
-  notify('1,000 KM/H   •   Hold S to brake',3)
+ if(a.id===12||a.id===15||a.id===20||a.id===22||a.id===23||a.spec.bike||a.spec.formula||a.spec.phantom||a.spec.mclaren720)a.v=min(speed,a.v)
+ if(isPlayer&&(a.id===15||a.id===22||a.id===23)&&a.v>=speed&&prev<speed){
+  notify(Math.round(speed*3.6).toLocaleString('en-US')+' KM/H   •   Hold S to brake',3)
   tone(1040,.24)
  }
  a.acc=(a.v-prev)/dt
@@ -2657,6 +4065,17 @@ function populateHomes(){
 function pedestrian(p,dt){
  const {g}=p,x0=p.x,z0=p.z
  let dx=player.x-p.x,dz=player.z-p.z,d=hypot(dx,dz)
+ if(p.promenade){
+  if(sidestep(p,dt,d))return
+  p.z+=p.v*dt
+  if(abs(p.z-30)>360){p.z=clamp(p.z,-330,390);p.v*=-1}
+  g.visible=d<85
+  if(g.visible){
+   g.position.set(p.x,.05,p.z);g.rotation.y=p.v>0?PI:0
+   animateHuman(g,p.phase+=dt*5,.62)
+  }
+  return
+ }
  if(p.house)return resident(p,dt,d)
  if(sidestep(p,dt,d))return
  if(p.officer){
@@ -2726,7 +4145,20 @@ function switchCar(){
  }}
 // Traffic uses junction waypoints. Patrol cars switch to direct steering in sight.
 const gridX=x=>clamp(Math.round(x/pitch)*pitch,west,east),gridZ=z=>clamp(Math.round(z/pitch)*pitch,north,south)
+const keyGridX=x=>islandX+clamp(Math.round((x-islandX+126)/68),-1,1)*68-126
+const keyGridZ=z=>clamp(Math.round((z-30)/90),-4,4)*90+30
 function nextNode(a,cop){
+ if(onIsland(a)){
+  const x=keyGridX(a.x),z=keyGridZ(a.z)
+  let best=Infinity
+  for(const h of [0,PI/2,PI,-PI/2]){
+   const X=x+Math.round(sin(h))*68,Y=z-Math.round(cos(h))*90
+   if(X<islandX-194||X>islandX-58||Y< -330||Y>390)continue
+   const score=abs(angle(h-a.h))+1.8*(.5+.5*sin(X*13+Y+clock))
+   if(score<best){best=score;a.dest={x:X+cos(h)*2.12,z:Y+sin(h)*2.12}}
+  }
+  return
+ }
  let x=gridX(a.x),z=gridZ(a.z),best=Infinity
  for(let h of [0,PI/2,PI,-PI/2]){
  let X=x+Math.round(sin(h))*pitch,Y=z-Math.round(cos(h))*pitch
@@ -2752,9 +4184,9 @@ function blocked(a,b){
 // same-direction lane to pass a stationary obstruction.
 function trafficFlow(a,dt,goal,aim){
  const c=cos(a.h),s=sin(a.h),vertical=abs(c)>.71
- const gx=gridX(a.x),gz=gridZ(a.z)
+ const gx=onIsland(a)?keyGridX(a.x):gridX(a.x),gz=onIsland(a)?keyGridZ(a.z):gridZ(a.z)
  const stop=vertical?(a.z-gz)*Math.sign(c):(gx-a.x)*Math.sign(s)
- const redLight=(clock%18>11)===vertical
+ const redLight=!onIsland(a)&&(clock%18>11)===vertical
  let waiting=false,lead=null,nearest=Infinity,rearClear=true
  if(redLight&&stop>10.25&&stop<30){
   goal=min(goal,max(0,(stop-14)*1.5));waiting=true
@@ -2843,7 +4275,7 @@ function ai(a,dt){
  if(direct&&!closingHeadOn&&abs(aim)>2.35&&a.x<1&&cos(a.h)<0)aim=-abs(aim)
  if(abs(aim)<.19)a.indicate=0
  if(!cop&&a.dest){
-  const dx=abs(a.x-gridX(a.x)),dz=abs(a.z-gridZ(a.z))
+  const dx=abs(a.x-(onIsland(a)?keyGridX(a.x):gridX(a.x))),dz=abs(a.z-(onIsland(a)?keyGridZ(a.z):gridZ(a.z)))
   if(min(dx,dz)>8&&!a.rejoin){a.dest=null;a.reverse=1.05;a.rejoin=true}
   if(min(dx,dz)<6)a.rejoin=false
  }
@@ -2877,7 +4309,7 @@ function ai(a,dt){
 function populate(){
  for(let i=0;i<23;i++){
   const z=north+46+i*92
-  const a=car([11,12,13,14,2,1][i%6],palette[i%8],i%3===0?west+2.2:i%3===1?MAX+pitch+2.2:12*pitch+2.2,z,0,'traffic')
+  const a=car([11,12,13,14,2,1,16,17,18,19,20,21][i%12],palette[i%8],i%3===0?west+2.2:i%3===1?MAX+pitch+2.2:12*pitch+2.2,z,0,'traffic')
   a.dest={x:a.x,z:z-46};a.v=10
  }
  car(9,0xe10c17,-7.8,20,PI)
@@ -2910,12 +4342,17 @@ let gear={},gearIndex=0,equipped=null,bag={}
 const effects={}
 const runningEffect=id=>effects[id]>clock
 let money=250,owned={},best=0,heat=0,loot=0,hidden=0,caught=0,mode='',race=null,vault=null,destination=0,shopIndex=0,tint=0,noticeUntil=0,lastSkid=0
-try{let save=JSON.parse(localStorage.getItem('port-sol-1'));if(save){money=save.money;owned=save.owned;best=save.best||0;gear=save.gear||{};bag=save.bag||{};equipped=save.equipped===undefined?(gear.steelPick?'steelPick':gear.pick?'pick':null):save.equipped}}catch{}
-function save(){try{localStorage.setItem('port-sol-1',JSON.stringify({money,owned,best,gear,equipped,bag}))}catch{}}
+let savedHangars
+try{let save=JSON.parse(localStorage.getItem('port-sol-1'));if(save){money=save.money;owned=save.owned;best=save.best||0;gear=save.gear||{};savedHangars=save.hangars;bag=save.bag||{};equipped=save.equipped===undefined?(gear.steelPick?'steelPick':gear.pick?'pick':null):save.equipped}}catch{}
+function updateJetButtons(){
+ for(const jet of aircraft)$(jet.key).textContent=gear[jet.key]?'Fly '+jet.short+' ✈':jet.short+' · $'+jet.price
+}
+updateJetButtons()
+function save(){try{localStorage.setItem('port-sol-1',JSON.stringify({money,owned,best,gear,equipped,bag,hangars:hangars.filter(b=>b.stored).map(b=>aircraft[b.i].key)}))}catch{}}
 addEventListener('pagehide',save)
 // Two crank revolutions per cycle. Uneven pulse amplitudes retain the
 // distinctive low orders under the main firing frequency.
-const cylinders=[3,4,6,4,8,10,0,8,10,8,8,8,8,8,0,12],limitsRPM=[6200,6800,5600,7350,7600,8650,16000,6600,8500,9000,7500,5900,8400,7200,16000,9100]
+const cylinders=[3,4,6,4,8,10,0,8,10,8,8,8,8,8,0,12,8,4,4,6,16,4,0,0,4,6,12,8],limitsRPM=[6200,6800,5600,7350,7600,8650,16000,6600,8500,9000,7500,5900,8400,7200,16000,9100,5900,6200,6500,6600,6800,6700,10500,30000,14500,15000,5900,8500]
 const ratios=[.235,.364,.505,.663,.833,1.04]
 function transmission(a,dt,load){
  let v=abs(a.v),u=v/a.spec.speed,gear=a.gear||1,limit=limitsRPM[a.id]
@@ -2985,7 +4422,7 @@ function thump(){
 let previousCar=null
 function sound(){
  if(!fader)return
- const a=player,v=a===foot?hypot(a.v,a.strafe):abs(a.v),running=a!==foot&&a.damage<100&&a.fuel>0
+ const a=player,v=a===foot?hypot(a.v,a.strafe):abs(a.v),running=a!==activeJet&&a!==foot&&a.damage<100&&a.fuel>0
  smooth(fader.gain,muted?0:.86)
  if(running){
  const n=cylinders[a.id],rpm=a.rpm||830,rev=rpm/limitsRPM[a.id],load=a.shift?.1:a.load||0
@@ -3233,7 +4670,7 @@ function bookPlayer(){
  player=foot;seatPlayer();avatar.visible=true
  Object.assign(foot,{x:prison.x,z:prison.z-8,h:PI,v:0,strafe:0,y:.16,vy:0})
  sync(foot,0);avatar.userData.head.rotation.x=0
- mode='prison';cellLight.intensity=26;headlights.intensity=0
+ mode='prison';cellLight.intensity=26;headlights.intensity=rightHeadlight.intensity=0
  $('hud').hidden=true;$('custody').hidden=false
  $('charge').textContent=sentence.charge+'  ·  $'+fine.toFixed(2)+' fine'+(sentence.bag?'  ·  Loot confiscated':'')
  cam.position.set(prison.x,1.6,prison.z-3.45);cam.lookAt(prison.x,1.26,prison.z-8)
@@ -3376,6 +4813,8 @@ const stock=[
  {id:'wax',cat:5,name:'Blade wax',price:18,duration:60,detail:'Earn an extra $10 per tree for 60 seconds with any equipped pickaxe.'},
  {id:'flare',cat:5,name:'Signal flare',price:8,duration:45,detail:'Place a glowing red beacon at your feet for 45 seconds.'},
  {id:'popper',cat:5,name:'Confetti cannon',price:5,detail:'Launch a burst of colorful confetti in front of you.'},
+ {id:'steering',cat:1,name:'Quick steering',price:85,detail:'Turn the front wheels and return them to centre 30% faster.'},
+ {id:'suspension',cat:1,name:'Sport suspension',price:145,detail:'Increase cornering grip by 15% and reduce sideways sliding.'},
  {id:'brakes',cat:1,name:'Sport brakes',price:120,detail:'Get 35% more braking force.'},
  {id:'turbo',cat:1,name:'Turbo kit',price:200,detail:'Add 25% more forward thrust.'}
 ]
@@ -3390,6 +4829,8 @@ const cashText=n=>'$'+n.toLocaleString('en-US',{maximumFractionDigits:2})
 const pickArt='M5 21 16 8M3 19l2 2M9 4Q17 2 21 15L15 9Z'
 const ballArt='M12 2a10 10 0 1 0 .01 0M12 8l4 3-1.5 5h-5L8 11ZM12 8V2M8 11 3 9m6.5 7-3 4m8-4 3 4M16 11l5-2'
 const icons={
+ steering:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M3 10h18M4 12l6 3 1 6m9-9-6 3-1 6',
+ suspension:'M12 2v4M6 6h12L6 9l12 3-12 3 12 3H6m6 0v4',
  fuelCan:'M4 7h16v14H4ZM6 7V3h6v4M15 7l3-4 3 2-2 3M8 11l8 7m0-7-8 7',
  repairKit:'M3 7h18v13H3ZM8 7V4h8v3M12 10v7m-3.5-3.5h7',
  nitroShot:'M9 3h6v4l2 2v12H7V9l2-2ZM9 7h6m-2 3-3 4h4l-3 4',
@@ -3479,7 +4920,8 @@ function inventory(message=''){
  '<h3>Tools</h3>'+tools.map(({id,name},i)=>'<button data-gear="'+(i+carried.length)+'" class="'+(i+carried.length===selection?'picked':'')+'"><span>'+name+'</span><b>'+(equipped===id?'✓ Equipped':'Select')+'</b></button>').join('')+
  '<p>'+(equipped?'Swing with X on foot or H on the pitch. Break glass first, then keep hitting the foundation.':'Pickaxes are available at Sol Supply.')+'</p>'+
  '<h3>Permanent upgrades</h3>'+(upgrades.map(i=>'<div class="upgrade"><b>'+i.name+'</b><small>'+i.detail+'</small></div>').join('')||'<p>Visit Sol Supply with U for upgrades.</p>')+
- '<h3>Garage &nbsp; '+collection.length+' / 15</h3>'+(collection.map(id=>'<div class="ownedCar"><i style="background:#'+palette[owned[id]].toString(16).padStart(6,'0')+'"></i>'+models[id].name+'</div>').join('')||'<p>Buy your first car at Vista Motors with O.</p>')+
+ (aircraft.some(j=>gear[j.key])?'<h3>Hangar</h3>'+aircraft.map((j,i)=>gear[j.key]?'<div class="ownedCar">'+j.name+' · Press '+jetShortcut(i)+' to fly</div>':'').join(''):'')+
+ '<h3>Garage &nbsp; '+collection.length+' / '+showroom.length+'</h3>'+(collection.map(id=>'<div class="ownedCar"><i style="background:#'+palette[owned[id]].toString(16).padStart(6,'0')+'"></i>'+models[id].name+'</div>').join('')||'<p>Buy your first car at Vista Motors with O.</p>')+
  '<div class="inventoryKeys"><kbd>↑ ↓</kbd> Select &nbsp; <kbd>Enter</kbd> Use / Equip <button data-leave>Tab · Close</button></div></div>')
  const panel=$('panel')
  if(message)panel.scrollTop=0
@@ -3498,6 +4940,33 @@ function closeInventory(){
  show(inventoryOrigin)
  if(inventoryOrigin==='home')$('overlay').hidden=true
 }
+// Use the same ownership flags as Sol Supply so upgrades are never charged twice.
+const workshopParts=stock.filter(item=>item.cat===1)
+let partIndex=0
+function upgradeShop(message=''){
+ const item=workshopParts[partIndex],installed=!!gear[item.id],cost=item.price
+ const total=workshopParts.filter(p=>gear[p.id]).length
+ const status=installed?'Installed on all your cars':money<cost?'You need '+cashText(cost-money)+' more.':'After installation · '+cashText(money-cost)
+ show('upgrade','<div class="market" style="--accent:#ffbf49"><div class="marketTitle"><h2>Key Performance</h2><strong>'+cashText(money)+'</strong><button data-leave aria-label="Close shop">×</button></div>'+
+ '<div class="eyebrow" style="margin:14px 0">Palm Key City &nbsp; / &nbsp; Upgrade shop &nbsp; / &nbsp; '+total+' of '+workshopParts.length+' installed</div>'+
+ '<div class="catalog"><div class="products">'+workshopParts.map((p,i)=>'<button data-part="'+i+'" class="'+(p===item?'chosenItem':'')+'">'+productIcon(p)+'<span>'+p.name+'</span><b>'+(gear[p.id]?'Installed':cashText(p.price))+'</b></button>').join('')+'</div>'+
+ '<div class="product"><div class="productArt">'+productIcon(item)+'</div><div class="eyebrow">Permanent · All cars</div><h3>'+item.name+'</h3><p>'+item.detail+'</p><div role="status">'+(message||status)+'</div>'+
+ '<button data-install data-purchase '+(installed||money<cost?'disabled':'')+'>'+(installed?'Installed':'Install · '+cashText(cost))+'</button></div></div>'+
+ '<div class="marketKeys">↑ ↓ Browse &nbsp; · &nbsp; Enter Install &nbsp; · &nbsp; Esc Close</div></div>')
+ $('panel').querySelector?.('.chosenItem')?.scrollIntoView({block:'nearest'})
+}
+function workshopKey(code){
+ if(code==='Escape'||code==='Digit9'||code==='KeyP')return show('')
+ if(dirs.includes(code)){
+  partIndex=(partIndex+workshopParts.length+(['ArrowLeft','ArrowUp'].includes(code)?-1:1))%workshopParts.length
+  return upgradeShop()
+ }
+ if(code!=='Enter')return
+ const item=workshopParts[partIndex]
+ if(gear[item.id]||money<item.price)return
+ money-=item.price;gear[item.id]=true;save()
+ upgradeShop(item.name+' installed · '+cashText(item.price))
+}
 function changeCategory(n){
  category=(n+categories.length)%categories.length
  gearIndex=stock.indexOf(catalog()[0]);supply()
@@ -3510,7 +4979,7 @@ function supply(message=''){
  const status=has?(usable?'Available in your inventory.':'Ready to use.'):money<cost?'You need '+cashText(cost-money)+' more.':'After purchase · '+cashText(money-cost)
  const color=['','#77cfff','#ffa1bf','#ffcb67','#72edc6','#c9a6ff'][item.cat]
  show('supply','<div class="market" style="--accent:'+color+'"><div class="marketTitle"><h2>Sol Supply</h2><strong>'+cashText(money)+'</strong><button data-leave aria-label="Close shop">×</button></div>'+
- '<nav>'+categories.map((name,i)=>'<button data-cat="'+i+'" aria-pressed="'+(category===i)+'">'+name+'</button>').join('')+'</nav>'+
+ '<nav><button data-aircraft>✈ Jets</button>'+categories.map((name,i)=>'<button data-cat="'+i+'" aria-pressed="'+(category===i)+'">'+name+'</button>').join('')+'</nav>'+
  '<div class="catalog"><div class="products">'+catalog().map(i=>'<button data-gear="'+stock.indexOf(i)+'" class="'+(item===i?'chosenItem':'')+'">'+productIcon(i)+'<span>'+i.name+'</span><b>'+(isSupply(i)?(quantity(i.id)?'× '+quantity(i.id)+' · ':'')+cashText(i.price):gear[i.id]?(equipped===i.id?'Equipped':'Owned'):cashText(i.price))+'</b></button>').join('')+'</div>'+
  '<div class="product"><div class="productArt">'+productIcon(item)+'</div><div class="eyebrow">'+categories[item.cat]+(isSupply(item)?' / Single use':isTool(item)?' / Tool':' / Permanent')+'</div><h3>'+item.name+'</h3><p>'+item.detail+(isSupply(item)?'<br><em>Tab · In bag × '+quantity(item.id)+'</em>':'')+'</p>'+
  '<div role="status">'+(message||status)+'</div><button data-purchase '+((has&&!usable)||(!has&&money<cost)?'disabled':'')+'>'+action+'</button></div></div>'+
@@ -3548,12 +5017,18 @@ function displayCar(id){
   body.traverse(m=>{if(m.material?.name==='paint')m.material=finish})
   g.add(body)
   for(let side of [-1,1])for(let end of [-1,1]){
+   if(spec.bike&&side<0)continue
    const w=(alloys[id]||wheel).clone()
-   w.position.set(side*(spec.width-.137),id===11?.42:.35,end*spec.length*.613)
+   w.position.set(spec.bike?0:side*(spec.width-.137),[11,16].includes(id)?.42:.35,end*spec.length*.613)
    if(side<0)w.rotation.y=PI
-   if(id===11)w.scale.set(1.06,1.2,1.2)
+   if(id===11||id===16)w.scale.set(1.06,1.2,1.2)
+   if(spec.bike)w.scale.x=.71
+   if(spec.formula)w.scale.x=1.28
    g.add(w)
   }
+  if(spec.bike)g.scale.setScalar(1.64)
+  if(spec.phantom)g.scale.setScalar(.94)
+  if(id===22)g.scale.setScalar(.79)
   g.userData.finish=finish
   displays.set(id,g)
  }
@@ -3569,10 +5044,50 @@ cyl(showroomStage,goldStrip,0,-.19,0,4.02,.04,80)
 card(showroomStage,shadowMat,0,.002,0,3.6,6).rotation.x=-PI/2
 dealerCam.position.set(4.9,2.34,-6.1);dealerCam.lookAt(0,.68,0)
 let exhibit=null
-function dealerPreview(){
+let hangarOrigin,jetIndex=0
+const jetDisplays=[]
+function openHangar(index=0){
+ if(travelBlocked())return
+ if(mode!=='hangar')hangarOrigin=mode
+ jetIndex=index
+ const jet=aircraft[index],has=gear[jet.key],shortfall=max(0,Math.ceil(jet.price-money))
+ const action=has?'Owned · Fly':shortfall?'Need $'+shortfall+' more':'Buy & fly · $'+jet.price
+ show('hangar','<div class="dealer"><div class="eyebrow">'+(onIsland(player)?'Palm Key':'East Airfield')+' &nbsp; / &nbsp; Hangar <em>$'+Math.floor(money)+'</em></div>'+
+  '<canvas id="vehicle" width="980" height="400"></canvas><div class="choose"><button data-jet="-1" aria-label="Previous jet">‹</button><strong>'+jet.name+'</strong><button data-jet="1" aria-label="Next jet">›</button></div>'+
+  '<div class="specs">'+(index+1)+' of '+aircraft.length+' &nbsp; · &nbsp; '+Math.round(jet.speed*3.6)+' km/h &nbsp; · &nbsp; '+(has?'Owned':'$'+jet.price)+'</div>'+
+  '<p>'+(has?'Press ':'Buy once and press ')+jetShortcut(index)+' in free roam to fly anytime.</p>'+
+  '<button data-order '+(!has&&shortfall?'disabled':'')+'>'+action+'</button><button data-exit>Back</button>'+
+  '<small>← → Jet &nbsp; · &nbsp; W Take off &nbsp; · &nbsp; A / D Turn &nbsp; · &nbsp; 5 Palm Key · L East &nbsp; · &nbsp; F Exit</small></div>')
+ if(!jetDisplays[index]){
+  const plane=aircraftModel(index),display=jetDisplays[index]=plane.g.clone()
+  display.visible=true
+  if(jet.cargo){
+   display.children[plane.g.children.indexOf(plane.hinge)].rotation.x=0
+   for(const part of [plane.ramp,plane.freight])display.children[plane.g.children.indexOf(part)].visible=false
+  }
+  if(plane.plume)display.children[plane.g.children.indexOf(plane.plume)].visible=false
+  display.scale.setScalar(jet.bomber?.145:jet.cargo?.201:index?.312:.347)
+  display.rotation.set(0,jet.bomber?-.25:.24,0)
+  display.position.set(0,0,0)
+ }
+ dealerPreview(jetDisplays[index])
+}
+function hangarAction(code){
+ if(code==='Escape')return hangarOrigin==='supply'?supply():hangarOrigin==='shop'?shop():show('')
+ if(dirs.includes(code))return openHangar((jetIndex+(['ArrowLeft','ArrowUp'].includes(code)?-1:1)+aircraft.length)%aircraft.length)
+ if(jetKeys.includes(code))return openHangar(jetKeys.indexOf(code))
+ if(code!=='Enter')return
+ const jet=aircraft[jetIndex]
+ if(!gear[jet.key]){
+  if(money<jet.price)return
+  money-=jet.price;gear[jet.key]=true;save();updateJetButtons()
+ }
+ show('');launchJet(jetIndex)
+}
+function dealerPreview(model){
  if(exhibit)exhibit.removeFromParent()
- exhibit=displayCar(shopIndex)
- exhibit.userData.finish.color.setHex(palette[tint])
+ exhibit=model||displayCar(shopIndex)
+ if(!model)exhibit.userData.finish.color.setHex(palette[tint])
  showroomStage.environment=env.texture
  showroomStage.add(exhibit)
  const canvas=$('vehicle'),src=$('screen'),w=src.width,h=src.height
@@ -3588,24 +5103,40 @@ function shop(){
  '<canvas id="vehicle" width="980" height="400"></canvas><div class="choose"><button data-next="-1">‹</button><strong>'+spec.name+'</strong><button data-next="1">›</button></div>'+
  '<div class="specs">'+(showroom.indexOf(shopIndex)+1)+' of '+showroom.length+' &nbsp; · &nbsp; '+Math.round(spec.speed*3.6)+' km/h &nbsp; · &nbsp; '+masses[shopIndex].toLocaleString()+' kg</div>'+
  '<div class="paints">'+palette.map((c,i)=>'<button aria-label="Paint '+(i+1)+'" data-tint="'+i+'" style="background:#'+c.toString(16).padStart(6,'0')+';border-color:'+(i===tint?'white':'transparent')+'"></button>').join('')+'</div>'+
- '<button data-order>'+(has?'Owned · Drive':'Buy & drive · $'+spec.price)+'</button><button data-exit>Close</button><div id="poor"></div>'+
+ '<button data-order>'+(has?'Owned · Drive':'Buy & drive · $'+spec.price)+'</button><button data-aircraft>✈ Jets</button><button data-exit>Close</button><div id="poor"></div>'+
  '<small>↑ ↓ Model &nbsp; · &nbsp; ← → Paint &nbsp; · &nbsp; Enter Buy &nbsp; · &nbsp; Esc Exit</small></div>')
  dealerPreview()
 }
 function buy(){
  let id=shopIndex,price=owned[id]===undefined?models[id].price:0
  if(money<price){$('poor').textContent='Earn $'+Math.ceil(price-money)+' more';tone(129);return}
+ const island=onIsland(player),pickupX=island?islandX-119:7
  money-=price;owned[id]=tint;save()
  if(player!==foot){player.mode='parked';if(player.owned!==undefined)parkInBay(player)}
  avatar.visible=false
- let spot=[-136,-129,-143,-122,-150,-115,-157].find(z=>cars.every(a=>hypot(a.x-7,a.z-z)>5.6))
- if(!spot)spot=-110
+ let spot=island?75:-136
+ for(let i=0;cars.some(a=>hypot(a.x-pickupX,a.z-spot)<=max(5.6,a.spec.length+models[id].length+.3));i++)
+  spot=(island?75:-136)+(i%2?-1:1)*7*(1+Math.floor(i/2))
  let old=cars.find(a=>a.owned===id)
  if(old){scene.remove(old.g);cars.splice(cars.indexOf(old),1);repair(old);old.paint.dispose()}
- player=car(id,palette[tint],7,spot,0,'player');seatPlayer();player.owned=id;player.fuel=100;cameraHeading=0
+ player=car(id,palette[tint],pickupX,spot,0,'player');seatPlayer();player.owned=id;player.fuel=100;cameraHeading=0
  show('');notify('Your '+player.spec.name+'   •   Saved');tone(750)
 }
 $('panel').onclick=e=>{
+ if(mode==='upgrade'){
+  if(e.target.closest('[data-leave]'))return show('')
+  if(e.target.closest('[data-install]'))return workshopKey('Enter')
+  const row=e.target.closest('[data-part]')
+  if(row){partIndex=+row.dataset.part;upgradeShop()}
+  return
+ }
+ if(mode==='hangar'){
+  if(e.target.closest('[data-jet]'))return hangarAction(e.target.closest('[data-jet]').dataset.jet==='1'?'ArrowRight':'ArrowLeft')
+  if(e.target.closest('[data-order]'))hangarAction('Enter')
+  if(e.target.closest('[data-exit]'))hangarAction('Escape')
+  return
+ }
+ if((mode==='shop'||mode==='supply')&&e.target.closest('[data-aircraft]'))return openHangar()
  if(mode==='inventory'){
   if(e.target.closest('[data-leave]'))return closeInventory()
   const row=e.target.closest('[data-gear]')
@@ -3622,6 +5153,7 @@ $('panel').onclick=e=>{
  }
  if(mode==='crash')return respawn()
  if(mode==='look'){
+ if(e.target.dataset.kit!=null)return dress('Digit1')
  if(e.target.dataset.wear!=null)return dress('Enter')
  if(e.target.dataset.step){field=+e.target.dataset.row;dress(+e.target.dataset.step>0?'ArrowRight':'ArrowLeft')}
  return
@@ -3739,14 +5271,14 @@ function restoreGarage(){
  }
 }
 function parkInBay(a){
- const b=bays[a.owned===undefined?15:showroom.indexOf(a.owned)]
+ const b=bays[a.owned===undefined?bays.length-1:showroom.indexOf(a.owned)]
  if(cars.some(c=>c!==a&&distance(c,b)<4))return false
  Object.assign(a,b,{mode:'parked',rolling:false,v:0,turn:0,slide:0,steer:0,acc:0})
  sync(a,0)
  return true
 }
 function travelBlocked(){
- if(heat||race||player.flight){notify('Finish your run, lose police or land first');return true}
+ if(heat||race||activeJet||player.flight){notify('Finish your run, lose police or land first');return true}
  return false
 }
 const football=group(scene),ballVelocity=V(),ball=football.position
@@ -3969,12 +5501,13 @@ function visitGarage(){
   const a=player
   if(!parkInBay(a))return notify('Bay occupied   •   Move the parked car first')
   player=foot;seatPlayer();avatar.visible=true
-  Object.assign(foot,{x:a.x+Math.sign(46-a.x)*3.25,z:a.z,h:-a.h})
+  if(a.z===526)Object.assign(foot,{x:a.x+1.91,z:a.z,h:-PI/2})
+  else Object.assign(foot,{x:a.x+Math.sign(46-a.x)*(a.id===22?2.7:3.25),z:a.z+(a.id===22?1.88:0),h:-a.h})
  }else Object.assign(foot,{x:46,z:486,h:PI})
  Object.assign(foot,{v:0,strafe:0,vy:0,y:0})
  sync(foot,0);cameraHeading=foot.h;orbit=0;pitchLook=.16;lockMouse()
  destination=sites.indexOf(garage)
- notify('Private garage   •   '+Object.keys(owned).length+' / 15 owned   •   F to drive',4)
+ notify('Private garage   •   '+Object.keys(owned).length+' / '+showroom.length+' owned   •   F to drive',4)
 }
 function goHome(){
  if(travelBlocked())return
@@ -3993,6 +5526,8 @@ function interact(){
  if(player===foot&&onPitch(foot)&&!heat&&!race)return shoot()
  if(heat)return notify('Lose the patrol first')
  if(race)return notify('Finish the run or press X to cancel')
+ const bay=nearbyHangar()
+ if(bay)return useHangar(bay)
  const s=nearestSite();if(!s)return notify('Follow the gold arrow to the marker')
  if(s.type==='Home')return player===foot?enterHome():notify('Press F to get out first')
  if(s.type==='Garage')return visitGarage()
@@ -4003,6 +5538,7 @@ function interact(){
  bank(s);return}
  if(abs(player.v)>3)return notify('Slow down before stopping')
  if(s.type==='Prison')return notify('Port Sol Prison   •   Arrests carry 5–15 seconds and a $25 fine',4)
+ if(s.type==='Upgrade')return upgradeShop()
  if(s.type==='Store')return supply()
  if(s.type==='Motors'){shop();return}
  if(player===foot)return notify('Bring a car')
@@ -4015,12 +5551,56 @@ function interact(){
  repair(player);money-=25;save();tone(755);notify('Rebuilt   −$25')
  }else startRun(s)
 }
+function visitCity(){
+ if(travelBlocked())return
+ start()
+ const x=islandX-123
+ let z=198
+ while(cars.some(c=>c!==player&&hypot(c.x-x,c.z-z)<7))z-=8
+ Object.assign(player,{x,z,h:0,v:0,turn:0,steer:0,slide:0,bank:0,rolling:false,strafe:0,vy:0,y:0})
+ destination=sites.indexOf(cityStops[0])
+ sync(player,0);cameraHeading=orbit=0;follow(0)
+ notify('Palm Key City   •   9 Upgrades   •   Q Next stop',4)
+}
+function nextStop(){
+ const stops=onIsland(player)?cityStops:sites.filter(s=>!onIsland(s))
+ destination=sites.indexOf(stops[(stops.indexOf(sites[destination])+1)%stops.length])
+}
+function visitIsland(){
+ if(travelBlocked())return
+ start()
+ const back=onIsland(player),x=back?east-46:islandX+42,h=back?0:.38
+ destination=back?0:sites.indexOf(cityStops[0])
+ let z=back?south-50:164
+ while(cars.some(c=>c!==player&&hypot(c.x-x,c.z-z)<6))z-=8
+ Object.assign(player,{x,z,h,v:0,turn:0,steer:0,slide:0,bank:0,rolling:false,strafe:0,vy:0,y:0})
+ sync(player,0);cameraHeading=h;orbit=0;follow(0)
+ notify(district(x,z)+'   •   1–3 / 6–7 Fly   •   5 Return',4)
+}
+function paintIslandMap(c){
+ c.save();c.lineCap='round'
+ for(const [r,color] of [[260,'#debd82'],[225,'#527359']]){
+  c.strokeStyle=color;c.lineWidth=r*2
+  c.beginPath();c.moveTo(islandX,-520);c.lineTo(islandX,612);c.stroke()
+ }
+ c.fillStyle='#acac9e';c.fillRect(islandX-224,-343,181,746)
+ c.fillStyle='#414454'
+ cityRoads((x,z,w,d)=>c.fillRect(islandX+x-w/2,z-d/2,w,d))
+ c.fillStyle='#81868b';c.fillRect(islandX+12,-258,114,496)
+ for(const b of hangars){
+  c.fillStyle=b.stored?'#76f5ce':'#364b69';c.fillRect(b.x,b.z-24,38,48)
+ }
+ c.fillStyle='#353948';c.fillRect(islandX-18,-664,36,1420)
+ c.fillStyle='#ffeec2'
+ for(let z=-644;z<746;z+=40)c.fillRect(islandX-2,z,4,21)
+ c.restore()
+}
 function atlas(){
- show('atlas','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Street map</div><h2>'+district(player.x,player.z)+'</h2><canvas id="atlas" width="760" height="840" style="width:100%;max-height:61vh;object-fit:contain"></canvas><p><kbd>Q</kbd> '+sites[destination].name+' &nbsp; · &nbsp; <kbd>N</kbd> Back</p>')
+ show('atlas','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Street map</div><h2>'+district(player.x,player.z)+'</h2><canvas id="atlas" width="1520" height="840" style="width:100%;max-height:61vh;object-fit:contain"></canvas><p><kbd>Q</kbd> '+sites[destination].name+' &nbsp; · &nbsp; <kbd>N</kbd> Back</p>')
  const c=$('atlas').getContext('2d')
- c.fillStyle='#17374b';c.fillRect(0,0,760,840)
- c.save();const scale=min(740/(east-west+152),820/(south-north+152))
- c.translate(380-(east+west)*scale/2,420-(north+south)*scale/2);c.scale(scale,scale)
+ c.fillStyle='#17374b';c.fillRect(0,0,1520,840)
+ c.save();const scale=min(1480/(east-islandX+412),820/(south-north+152))
+ c.translate(760-(east+islandX-260)*scale/2,420-(north+south)*scale/2);c.scale(scale,scale);paintIslandMap(c)
  c.fillStyle='#696047';c.fillRect(west-76,north-76,east-west+152,south-north+152)
  c.fillStyle='#425441';c.fillRect(west-10,north-10,east-west+20,south-north+20)
  c.fillStyle='#313040';c.fillRect(-10,Z-10,MAX+20,MAX+20)
@@ -4036,7 +5616,7 @@ function atlas(){
  c.fillStyle='#252333'
  for(let b of colliders)if(b.w>2)c.fillRect(b.x-b.w,b.z-b.d,2*b.w,2*b.d)
  c.textAlign='center';c.font='bold 35px Arial';c.lineWidth=7;c.strokeStyle='#16152a'
- for(let [name,x,z,angle] of [['NORTH RIDGE',340,-407,0],['DUNE BEACH',-48,46,-PI/2],['PORT SOL',316,143,0],['SOUTH GARDENS',348,508,0],['EAST AIRFIELD',east-46,46,-PI/2],['IRON QUAY',1012,184,0],['RED MESA',730,842,0],['EVERGREEN',552,-730,0]]){
+ for(let [name,x,z,angle] of [['PALM KEY CITY',islandX-158,46,-PI/2],['NORTH RIDGE',340,-407,0],['DUNE BEACH',-48,46,-PI/2],['PORT SOL',316,143,0],['SOUTH GARDENS',348,508,0],['EAST AIRFIELD',east-46,46,-PI/2],['IRON QUAY',1012,184,0],['RED MESA',730,842,0],['EVERGREEN',552,-730,0]]){
   c.save();c.translate(x,z);c.rotate(angle);c.strokeText(name,0,0);c.fillStyle='#fff5cb';c.fillText(name,0,0);c.restore()
  }
  sites.forEach((o,i)=>{
@@ -4052,7 +5632,12 @@ function speedStrip(){
  if(player===foot||player.damage>=100)return notify('Get a running car first')
  if(heat||race)return notify('Finish your run first')
  if(abs(player.v)>4)return notify('Stop before travelling to the strip')
- Object.assign(player,{x:east-46,z:south-12,h:0,v:0,slide:0,turn:0,steer:0})
+ const chooseLane=player.id===22||player.id===23||player.spec.bike||player.spec.formula||player.spec.phantom||player.spec.mclaren720
+ const lanes=chooseLane?[0,-7,7,-11,11]:[0]
+ const lane=lanes.find(offset=>!chooseLane||cars.every(c=>c===player||c.flight||c.z<north||c.z>south||
+  abs(c.x-(east-46+offset))>player.spec.width+abs(cos(c.h))*c.spec.width+abs(sin(c.h))*c.spec.length+.6))
+ if(lane===undefined)return notify('Runway occupied   •   Clear a lane first')
+ Object.assign(player,{x:east-46+lane,z:south-12,h:0,v:0,slide:0,turn:0,steer:0})
  cameraHeading=orbit=0
  notify('East Airfield   •   Hold W for a top speed run',4)
 }
@@ -4062,7 +5647,9 @@ function recover(){
  if(abs(player.v)>4)return notify('Slow down for recovery')
  let a=player,x=gridX(a.x),z=gridZ(a.z)
  let candidates=[]
- for(let i of [0,1,-1,2,-2,3,-3]){
+ if(onIsland(a)){
+  for(let i=0;i<24;i++)candidates.push([islandX+42,164-i*8,0])
+ }else for(let i of [0,1,-1,2,-2,3,-3]){
  candidates.push([x+2.4,clamp(a.z+i*7,north,south),0],[clamp(a.x+i*7,west,east),z+2.4,PI/2])}
  let spot=candidates.find(([x,z])=>cars.every(b=>a===b||hypot(x-b.x,z-b.z)>5.5))
  if(!spot)return notify('Road blocked   •   Find another car')
@@ -4072,7 +5659,7 @@ function recover(){
  save();notify(wreck?'Rebuilt and towed to the road':'Back on the road')
 }
 function pause(){
- show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Road book</h2><p>L · Roadster flight &nbsp; / &nbsp; Space ↑ &nbsp; Shift ↓<br>Z · Soccer stadium &nbsp; / &nbsp; Y · Home &nbsp; / &nbsp; I · Garage &nbsp; / &nbsp; O · Dealership<br>Tab · Inventory &nbsp; / &nbsp; U · Store &nbsp; / &nbsp; K · Wardrobe &nbsp; / &nbsp; V · Speed strip<br>WASD or arrows &nbsp; · &nbsp; Drive and walk<br>Space &nbsp; · &nbsp; Handbrake or jump &nbsp; / &nbsp; Shift &nbsp; · &nbsp; Super sprint<br>F &nbsp; · &nbsp; Enter or exit &nbsp; / &nbsp; E &nbsp; · &nbsp; Interact<br>N · Map &nbsp; / &nbsp; Q · Destination &nbsp; / &nbsp; X &nbsp; · &nbsp; Cancel run or swing pickaxe<br>Mouse · Look on foot / A D · Strafe<br>Drag · Look while driving &nbsp; / &nbsp; C &nbsp; · &nbsp; Camera<br>R &nbsp; · &nbsp; Recovery &nbsp; / &nbsp; T &nbsp; · &nbsp; Change time<br>J &nbsp; · &nbsp; Police chase &nbsp; / &nbsp; B &nbsp; · &nbsp; Look back<br>H &nbsp; · &nbsp; Horn &nbsp; / &nbsp; G &nbsp; · &nbsp; Graphics &nbsp; / &nbsp; M &nbsp; · &nbsp; Sound</p><em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine. Police watch for speeding, theft and property damage.</em><p>Park beside a bank, step out and approach the green ring. Escape by turning corners until the patrol loses sight.</p><p><kbd>P</kbd> Resume</p>')
+ show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Road book</h2><p>4 · Parker Solar Probe &nbsp; / &nbsp; 5 · Island airport · R to store after landing<br>8 · Palm Key City &nbsp; / &nbsp; 9 · Upgrade shop<br>1 · F-16 &nbsp; / &nbsp; 2 · Su-57 &nbsp; / &nbsp; 3 · An-225 &nbsp; / &nbsp; 6 · B-2 Spirit (Q drops bombs) &nbsp; / &nbsp; 7 · F-104 &nbsp; / &nbsp; L · Auto land<br>L · Roadster flight &nbsp; / &nbsp; Space ↑ &nbsp; Shift ↓<br>Z · Soccer stadium &nbsp; / &nbsp; Y · Home &nbsp; / &nbsp; I · Garage &nbsp; / &nbsp; O · Dealership<br>Tab · Inventory &nbsp; / &nbsp; U · Store &nbsp; / &nbsp; K · Wardrobe &nbsp; / &nbsp; V · Speed strip<br>WASD or arrows &nbsp; · &nbsp; Drive and walk<br>Space &nbsp; · &nbsp; Handbrake or jump &nbsp; / &nbsp; Shift &nbsp; · &nbsp; Super sprint<br>F &nbsp; · &nbsp; Enter or exit &nbsp; / &nbsp; E &nbsp; · &nbsp; Interact<br>N · Map &nbsp; / &nbsp; Q · Destination &nbsp; / &nbsp; X &nbsp; · &nbsp; Cancel run or swing pickaxe<br>Mouse · Look on foot / A D · Strafe<br>Drag · Look while driving &nbsp; / &nbsp; C &nbsp; · &nbsp; Camera<br>R &nbsp; · &nbsp; Recovery &nbsp; / &nbsp; T &nbsp; · &nbsp; Change time<br>J &nbsp; · &nbsp; Police chase &nbsp; / &nbsp; B &nbsp; · &nbsp; Look back<br>H &nbsp; · &nbsp; Horn &nbsp; / &nbsp; G &nbsp; · &nbsp; Graphics &nbsp; / &nbsp; M &nbsp; · &nbsp; Sound</p><em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine. Police watch for speeding, theft and property damage.</em><p>Park beside a bank, step out and approach the green ring. Escape by turning corners until the patrol loses sight.</p><p><kbd>P</kbd> Resume</p>')
 }
 let far=false
 function start(){
@@ -4086,6 +5673,17 @@ function startAtDusk(){
 $('run').onclick=startAtDusk
 function command(code){
  if(sentence)return
+ if(mode==='solar'){
+  if(['KeyF','Escape','Digit4'].includes(code))exitProbe()
+  return
+ }
+ if(code==='Digit8'&&!mode&&!accident)return visitCity()
+ if(code==='Digit9'&&!mode&&!accident&&!travelBlocked()){start();return upgradeShop()}
+ if(code==='Digit5'&&!mode&&!accident)return activeJet?landJet(true):visitIsland()
+ if(code==='Digit4'&&!mode&&!accident)return startProbe()
+ if(mode==='upgrade')return workshopKey(code)
+ if(mode==='hangar')return hangarAction(code)
+ if((mode==='shop'||mode==='supply')&&jetKeys.includes(code))return openHangar(jetKeys.indexOf(code))
  if(mode==='inventory'){
   if(code==='Tab'||code==='Escape')return closeInventory()
   if(code==='Enter')return selectInventory(selection)
@@ -4096,7 +5694,7 @@ function command(code){
   }
   return
  }
- if(code==='Tab'&&active&&!accident&&(!mode||mode==='home')){
+ if(code==='Tab'&&active&&player!==activeJet&&!accident&&(!mode||mode==='home')){
   inventoryOrigin=mode;selection=supplies.some(i=>quantity(i.id))?0:max(0,inventoryTools().findIndex(i=>i.id===equipped))
   return inventory()
  }
@@ -4105,10 +5703,10 @@ function command(code){
   else if(code==='KeyR'){solar=.38;save();tone(685);$('homeTitle').textContent='Good morning  /  Progress saved'}
   return
  }
- if(!active){if(code==='KeyZ')return startPagani();if(code==='KeyL')return startFlight();if(code==='KeyJ'){startAtDusk()}else if(['Enter','Space','KeyW'].includes(code))start();return}
+ if(!active){if(jetKeys.includes(code))return launchJet(jetKeys.indexOf(code));if(code==='KeyZ')return startPagani();if(code==='KeyL')return startFlight();if(code==='KeyJ'){startAtDusk()}else if(['Enter','Space','KeyW'].includes(code))start();return}
  if(accident){if(code==='Enter'||code==='KeyR')respawn();return}
  if(mode==='atlas'){
-  if(code==='KeyQ'){destination=(destination+1)%sites.length;atlas()}
+  if(code==='KeyQ'){nextStop();atlas()}
   else if(['Escape','KeyN','KeyP'].includes(code))show('')
   return
  }
@@ -4135,6 +5733,25 @@ function command(code){
  }
  if(code==='Escape'||code==='KeyP')return mode?show(''):pause()
  if(mode)return
+ if(player===activeJet){
+  if(activeJet.spec.cargo){
+   const a=activeJet
+   if(code==='KeyH'){a.holdView=!a.holdView;return}
+   if(code==='KeyQ'&&a.phase==='Runway'&&!a.transfer&&!a.direction&&a.previous!==foot){
+    const vehicle=!a.transport
+    if(a.transport)releaseVehicle(a,false)
+    stageCargo(a,vehicle)
+    return
+   }
+  }
+  if(code==='KeyR')return storeLandedJet()
+  if(code==='KeyQ'&&activeJet.spec.bomber)return releaseBomb(activeJet)
+  if(code==='KeyE'&&activeJet.spec.cargo)return cargoAction(activeJet)
+  if(code==='KeyL')return landJet()
+  if(code==='KeyF'||jetKeys.includes(code))return activeJet.v===0?exitJet():notify('5 Palm Key · L East · Wait for a full stop')
+  if(!['KeyC','KeyT','KeyG','KeyM','KeyN'].includes(code))return
+ }
+ if(jetKeys.includes(code))return launchJet(jetKeys.indexOf(code))
  if(player.flight&&['KeyF','KeyV','KeyR','KeyJ','KeyE'].includes(code))return notify('Press L to land first')
  switch(code){
  case 'KeyZ':kickoff();break
@@ -4157,7 +5774,7 @@ function command(code){
  case 'KeyJ':quickChase();break
  case 'KeyF':switchCar();break
  case 'KeyE':interact();break
- case 'KeyQ':destination=(destination+1)%sites.length;break
+ case 'KeyQ':nextStop();break
  case 'KeyV':speedStrip();break
  case 'KeyN':atlas();break
  case 'KeyR':recover();break
@@ -4172,7 +5789,7 @@ function command(code){
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey)return
  if(['Space',...dirs].includes(e.code)||active&&e.code==='Tab'||(mode==='supply'||mode==='inventory')&&e.code==='Enter')e.preventDefault()
  if(!e.repeat)command(e.code)
- if(!mode||mode==='home')keys[e.code]=true
+ if(!mode||mode==='home'||mode==='solar')keys[e.code]=true
 })
 addEventListener('keyup',e=>keys[e.code]=false)
 addEventListener('blur',()=>{for(let k in keys)keys[k]=false;if(active&&!mode&&!accident)pause()})
@@ -4211,6 +5828,7 @@ function map(dest){
  let x=player.x,z=player.z,k=1.07,a=-cameraHeading-(keys.KeyB?PI:0)
  nav.setTransform(1,0,0,1,190,190);nav.fillStyle='#14475b';nav.fillRect(-190,-190,380,380)
  nav.save();nav.rotate(a);nav.scale(k,k);nav.translate(-x,-z)
+ if(abs(x-islandX)<520)paintIslandMap(nav)
  nav.fillStyle='#625b45';nav.fillRect(west-76,north-76,east-west+152,south-north+152)
  nav.fillStyle='#464e3a';nav.fillRect(west-12,north-12,east-west+24,south-north+24)
  nav.fillStyle='#85838d'
@@ -4252,27 +5870,58 @@ function html(id,s){if($(id)._text!==s){$(id)._text=s;$(id).innerHTML=s}}
 function hud(){
  let a=player,s=nearestSite(),driving=a!==foot,r=race,dest=heat?null:r?r.points[r.index]:sites[destination],hint=''
  if(clock>noticeUntil)$('toast').textContent=''
+ if(a===activeJet){
+  const stopped=a.v===0
+  const field=a.island?'Palm Key':'East Airfield'
+  html('stats',field.toUpperCase()+' &nbsp; / &nbsp; '+a.phase.toUpperCase())
+  html('speed',a.spec.name+'<br><strong>'+Math.round(a.v*3.6)+'</strong> KM/H<br><em>'+Math.round(a.alt)+' m</em> ALTITUDE')
+  html('hint',a.phase==='Flight'?'<kbd>A D</kbd> Turn · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>L</kbd> East':a.phase==='Runway'?'<kbd>W</kbd> Hold for takeoff · <kbd>S</kbd> Brake':stopped?'<kbd>F</kbd> Exit aircraft':'Automatic landing · '+field)
+  html('guide',stopped?'<kbd>F</kbd> Exit aircraft':'<kbd>C</kbd> Camera · <kbd>B</kbd> Look back')
+  html('radio',a.phase==='Flight'?'W / S &nbsp; THROTTLE':a.spec.short)
+  if(a.spec.bomber&&a.phase==='Flight')html('guide','<kbd>Q</kbd> Drop bomb · '+a.rounds+' remaining · 40 m minimum')
+  if(a.spec.cargo){
+   const load=a.transport?a.previous.spec.name:a.loads.length+(a.loads.length===1?' pallet':' pallets')
+   html('radio','<kbd>H</kbd> '+(a.holdView?'Outside':'Cargo camera'))
+   html('guide',a.direction?(a.direction>0?'Loading':'Unloading')+' · '+Math.round(100*(a.direction>0?a.transfer:6.8-a.transfer)/6.8)+'%':a.cargo?'On board · '+load:a.phase==='Runway'?'Ready · '+load:'Hold empty')
+   if(stopped&&a.direction)hint='Cargo moving · Please wait'
+   else if(stopped&&a.phase==='Runway'&&!a.transfer)hint=(a.previous!==foot?'<kbd>Q</kbd> '+(a.transport?'Pallets':'Your vehicle')+' · ':'')+'<kbd>E</kbd> Load · <kbd>W</kbd> Load & fly'
+   else if(stopped&&a.cargo)hint='<kbd>E</kbd> Unload · '+(a.phase==='Runway'?'<kbd>W</kbd> Take off':field)
+   else if(stopped&&a.phase==='Parked')hint='<kbd>F</kbd> '+(a.transport?'Drive unloaded vehicle':'Exit aircraft')
+   else if(a.phase==='Flight'&&a.cargo)hint=(a.transport?'Vehicle secured':'<kbd>E</kbd> Drop pallet')+' · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>L</kbd> East'
+   if(hint)html('hint',hint)
+  }
+  if(a.island&&a.phase==='Parked')html('guide','<kbd>R</kbd> Store in H0'+(aircraft.indexOf(a.spec)+1)+' · <kbd>F</kbd> Exit')
+  html('target',String((Math.round(a.h*180/PI)%360+360)%360).padStart(3,'0')+'°')
+  $('target').hidden=false;routeRing.visible=false;map(null);return
+ }
  html('stats','<b>$'+Math.floor(money).toLocaleString()+'</b>'+(heat?'<em>'+('◆ '.repeat(heat))+(loot?' $'+loot+' BAG':'')+'</em>':district(a.x,a.z).toUpperCase()))
  html('speed',driving?(gear.nitro&&!a.flight?'<small>SHIFT · NITRO '+Math.round(nitro/3*100)+'%</small><br>':'')+a.spec.name+'<br><small><em>'+(a.v<-.4?'R':a.gear||1)+'</em> &nbsp; '+(a.damage>=100||!a.fuel?'OFF':Math.round((a.rpm||850)/50)*50+' RPM')+'</small><br><strong>'+Math.round(abs(a.v)*3.6)+'</strong> <small>KM/H</small><br><small><em>FUEL '+Math.ceil(a.fuel)+'%</em> &nbsp; BODY '+Math.ceil(100-a.damage)+'%</small>':hypot(a.v,a.strafe)>6?'<em>SUPER SPRINT</em><br><strong>'+Math.round(hypot(a.v,a.strafe)*3.6)+'</strong> <small>KM/H</small>':'<kbd>K</kbd> Wardrobe<br><kbd>Space</kbd> Jump<br><kbd>Shift</kbd> Super sprint')
  if(!driving&&closestCar())hint='<kbd>F</kbd> Take '+closestCar().spec.name
  if(s&&!heat&&!r){
- hint=s.type==='Bank'&&driving?'<kbd>F</kbd> Exit to rob the bank':'<kbd>E</kbd> '+({Bank:s.cool>clock?'Vault locked · '+Math.ceil(s.cool-clock)+'s':'Rob '+s.name+' · $1,200',Home:driving?'Home · F to get out':'Enter your house',Garage:'Visit garage',Stadium:'Play soccer',Prison:'Prison rules',Store:'Shop at Sol Supply',Motors:'Browse cars from $35',Fuel:'Fill tank · $0.25 per %',Repair:'Rebuild car · $25',Sprint:'Start sprint'+(best?' · Best '+best.toFixed(1)+'s':''),Delivery:'Deliver fragile glass'})[s.type]
+ hint=s.type==='Bank'&&driving?'<kbd>F</kbd> Exit to rob the bank':'<kbd>E</kbd> '+({Bank:s.cool>clock?'Vault locked · '+Math.ceil(s.cool-clock)+'s':'Rob '+s.name+' · $1,200',Home:driving?'Home · F to get out':'Enter your house',Garage:'Visit garage',Stadium:'Play soccer',Prison:'Prison rules',Store:'Shop at '+s.name,Upgrade:'Upgrade shop',Motors:'Browse cars from $35',Fuel:'Fill tank · $0.25 per %',Repair:'Rebuild car · $25',Sprint:'Start sprint'+(best?' · Best '+best.toFixed(1)+'s':''),Delivery:'Deliver fragile glass'})[s.type]
  if(!driving&&closestCar())hint+=' &nbsp; <kbd>F</kbd> Enter car'
  }
  if(driving&&(a.damage>=100||a.fuel===0))hint=(a.damage>=100?'Wrecked':'Empty tank')+' &nbsp; <kbd>F</kbd> Exit'+(heat?'':' &nbsp; <kbd>R</kbd> Recover')
  if(r&&a!==r.car)hint='Return to your mission car or press X to cancel'
- if(a.id===15&&!r&&!heat&&!hint){
+ if((a.id===15||a.id===22||a.id===23)&&!r&&!heat&&!hint){
   if(abs(a.x-east+46)<17){
    hint='<kbd>W</kbd> Accelerate &nbsp; <kbd>S</kbd> Brake &nbsp; · &nbsp; '+max(0,Math.round(cos(a.h)>0?a.z-north:south-a.z))+' m left'
-  }else if(abs(a.v)<4)hint='<kbd>V</kbd> Test the Pagani at East Airfield'
+  }else if(abs(a.v)<4)hint='<kbd>V</kbd> Test '+a.spec.name+' at East Airfield'
  }
  if(a.id===14&&!r){
-  if(a.flight)hint='<em>'+Math.round(a.alt)+' m</em> &nbsp; '+(a.landing?'Auto landing &nbsp; <kbd>L</kbd> Cancel':'<kbd>Space</kbd> Up &nbsp; <kbd>Shift</kbd> Down &nbsp; <kbd>L</kbd> Land')
+  if(a.flight)hint='<em>'+Math.round(a.alt)+' m</em> &nbsp; '+(a.landing?'Auto landing &nbsp; <kbd>L</kbd> Cancel':'<kbd>Space</kbd> Up &nbsp; <kbd>Shift</kbd> Down &nbsp; <kbd>5</kbd> Palm Key · <kbd>L</kbd> East')
   else if(a.fuel&&a.damage<100)hint+='<kbd>L</kbd> Fly Roadster'
  }
  const soccer=!driving&&onPitch(a)&&!heat&&!r
  if(soccer)hint='<kbd>E</kbd> Shoot &nbsp; · &nbsp; <kbd>X</kbd> Tackle'+(clock<tackleReady?' · '+(tackleReady-clock).toFixed(1)+'s':'')
  if(robbedBank&&!driving&&distance(robbedBank,player)<17)hint='Guard approaching   •   <kbd>Shift</kbd> Sprint away'
+ const bay=nearbyHangar()
+ if(bay&&!heat&&!r){
+  const spec=aircraft[bay.i]
+  hint=bay.tow?'Parking '+spec.short:'<kbd>E</kbd> '+(!gear[spec.key]?'Shop':bay.stored?'Fly':'Store')+' '+spec.short
+ }
+ if(district(a.x,a.z)==='Palm Key City'&&!hint&&!heat&&!r)hint='<kbd>9</kbd> Upgrade shop · <kbd>5</kbd> East Airfield'
+ if(onIsland(a)&&!hint&&!heat&&!r)hint='<kbd>1–3 / 6–7</kbd> Fly · <kbd>5</kbd> East Airfield'
  if(!driving&&!hint&&equipped)hint='<kbd>X</kbd> '+itemById[equipped].name
  if(!driving&&document.pointerLockElement!==screenCanvas)hint+=' &nbsp; Click to look around'
  html('hint',hint)
@@ -4283,6 +5932,10 @@ function hud(){
  info='<b>'+state+'</b>Nearest unit  ·  '+range+' &nbsp; <kbd>B</kbd> Look back'
  }
  else if(r)info='<b>'+(r.sprint?'Coast Sprint':'Glass Express')+' · '+Math.ceil(r.limit-clock+r.start)+'s</b>Gate '+(r.index+1)+' / '+r.points.length+(r.sprint?'':' · Cargo '+Math.ceil(r.integrity)+'%')
+ else if(onIsland(a)){
+  dest=bay||(onIsland(dest)?dest:cityStops[0])
+  info='<b>'+(bay?'H0'+(bay.i+1)+' · '+aircraft[bay.i].short:dest.name)+'</b><kbd>Q</kbd> Next · <kbd>8</kbd> City &nbsp; <kbd>N</kbd> Map'
+ }
  else info='<b style="color:'+dest.color+'">'+dest.name+'</b><kbd>Q</kbd> Next stop &nbsp; <kbd>N</kbd> Map &nbsp; <kbd>P</kbd> Menu'
  const activeItems=supplies.filter(i=>runningEffect(i.id))
  if(activeItems.length)info+='<div class="timed">'+activeItems.map(i=>i.name+' '+Math.ceil(effects[i.id]-clock)+'s').join(' · ')+'</div>'
@@ -4312,13 +5965,16 @@ function hud(){
  for(let b of sites){b.marker.visible=!r&&!heat&&!(b.cool>clock);b.marker.children[1].rotation.y=clock*2;b.marker.children[1].position.y=2.63+sin(clock*2)*.19}
 }
 const headlights=new T.SpotLight(0xffebc3,0,43,.6,.6,1.45)
-scene.add(headlights,headlights.target)
+const rightHeadlight=headlights.clone(),roadSpots=[headlights,rightHeadlight],upAxis=V(0,1,0)
+for(const spot of roadSpots)scene.add(spot,spot.target)
 function follow(dt){
  let a=player,walking=a===foot,speed=walking?hypot(a.v,a.strafe):abs(a.v)
  cameraHeading=walking?a.h:cameraHeading+angle(a.h-cameraHeading)*(1-Math.exp(-dt*5.9))
  orbit*=Math.exp(-dt*1.58)
  let heading=cameraHeading+orbit+(keys.KeyB?PI:0),back=(walking?4.1:6.58)+min(speed*.047,2)+(far?4.25:0)
- if(a.flight)back+=2.4
+ if(a.id===22)back+=2.7
+ if(a===activeJet)back=(a.spec.bomber?35:a.spec.cargo?39:21)+(far?9:0)
+ else if(a.flight)back+=2.4
  if(walking)back*=cos(pitchLook)
  let F=sin(heading),G=-cos(heading),dist=back
  for(let o of colliders){
@@ -4343,6 +5999,19 @@ function follow(dt){
  const y=min(underRoof?3.65:Infinity,max(.28,1.51+a.y*.66+Math.tan(pitchLook)*dist))
  cam.position.set(a.x-F*dist,y,a.z-G*dist)
  cam.lookAt(cam.position.x+F*cos(pitchLook),y-sin(pitchLook),cam.position.z+G*cos(pitchLook))
+ }else if(a===activeJet&&a.spec.bomber&&keys.KeyB&&bombs.length){
+  const target=bombs.at(-1).body.position
+  cam.position.set(target.x+13,target.y+32,target.z+12)
+  cam.lookAt(target.x,target.y+2,target.z)
+ }else if(a===activeJet&&a.holdView){
+  cam.position.copy(a.g.localToWorld(V(0,3.14,-9.31)))
+  cam.lookAt(a.g.localToWorld(V(0,1.85,-4.34)))
+ }else if(a===activeJet&&a.spec.cargo&&a.transfer<6.8){
+  cam.position.set(a.x+11.8,6.1,a.z-23.8)
+  cam.lookAt(a.x,1.78,a.z-13.41)
+ }else if(a===activeJet){
+ cam.position.set(a.x-F*back,a.alt+(a.spec.bomber?15:a.spec.cargo?12:7.8)-a.tilt*7,a.z-G*back)
+ cam.lookAt(a.x+F*5,a.alt+1.95+a.tilt*5,a.z+G*5)
  }else if(a.flight){
  const rise=clamp(a.alt/45,0,1)
  cam.position.set(a.x-F*dist,a.alt+2.8+dist*(.12+rise*.32),a.z-G*dist)
@@ -4352,14 +6021,24 @@ function follow(dt){
  cam.lookAt(a.x+F*2.4,walking?1.28:1.06,a.z+G*2.4)
  }
  cam.fov=mix(cam.fov,59+min(speed*.31,15),dt*5);cam.updateProjectionMatrix()
- // The same spotlight serves as a shoulder flashlight when out of the car.
- headlights.intensity=a.flight?0:dusk*(walking?68:(gear.lights?310:155)*a.fronts.filter(o=>o.visible).length)
- headlights.distance=walking?25:gear.lights?70:43
- headlights.angle=walking?.48:.6
- headlights.color.setHex(walking?0xfff5da:0xffebc3)
- const forward=walking?.3:2.3,reach=walking?8:17
- headlights.position.set(a.x+sin(a.h)*forward,walking?1.4+a.y:.83,a.z-cos(a.h)*forward)
- headlights.target.position.set(a.x+sin(a.h)*reach,walking?1.4+a.y-clamp(pitchLook,.03,.75)*reach:.12,a.z-cos(a.h)*reach)
+ // Share the left spotlight with the flashlight when walking.
+ if(walking){
+  rightHeadlight.intensity=0
+  headlights.intensity=dusk*68;headlights.distance=25;headlights.angle=.48
+  headlights.color.setHex(0xfff5da)
+  headlights.position.set(a.x+sin(a.h)*.3,1.4+a.y,a.z-cos(a.h)*.3)
+  headlights.target.position.set(a.x+sin(a.h)*8,1.4+a.y-clamp(pitchLook,.03,.75)*8,a.z-cos(a.h)*8)
+ }else if(a.flight||a.broken){
+  headlights.intensity=rightHeadlight.intensity=0
+ }else{
+  for(const [i,spot] of roadSpots.entries()){
+   const lamp=a.fronts[i],p=lamp.position
+   spot.intensity=lamp.visible?dusk*(gear.lights?390:195):0
+   spot.distance=gear.lights?70:43;spot.angle=.41;spot.color.setHex(0xfff1d9)
+   spot.position.copy(p).applyAxisAngle(upAxis,-a.h).add(a.g.position)
+   spot.target.position.set(p.x*1.75,.03,-a.spec.length-(gear.lights?24:15)).applyAxisAngle(upAxis,-a.h).add(a.g.position)
+  }
+ }
 }
 // Fading smoke and two parallel tyre trails after a handbrake slide.
 const marks=[],smoke=[]
@@ -4409,7 +6088,7 @@ function update(dt){
  playBall(dt)
  amber.color.set(clock%18>9.5&&clock%18<=11?0xffab12:0x593324)
  signalRed.color.set(clock%18>11?0xff2611:0x4e2423);signalGreen.color.set(clock%18<=9.5?0x41ffa1:0x23423a)
- if(player===foot)walk(dt);else drive(player,dt)
+ if(player===activeJet)flyJet(dt);else if(player===foot)walk(dt);else drive(player,dt)
  for(let a of cars){
  if(a!==player){
  if(a.mode==='cop'||a.mode==='patrol'||a.mode==='traffic')ai(a,dt)
@@ -4420,7 +6099,7 @@ function update(dt){
  if(a.g.visible)sync(a,dt)
  }
  for(let p of people)pedestrian(p,dt)
- debris(dt)
+ debris(dt);fallCargo(dt);updateBombs(dt)
  chase(dt);if(sentence)return
  progress();tyres(dt)
  follow(dt)
@@ -4435,6 +6114,7 @@ function frame(now){
   if(!sentence){sound();hud()}
   render();return
  }
+ if(mode==='solar')return solarFrame(dt)
  if(mode==='home')return indoorFrame(dt)
  if(mode){
  if(mode==='vault'){
@@ -4466,7 +6146,15 @@ for(const s of banks){
  cyl(guard,0x1b2d4a,0,1.76,0,.162,.11)
  box(guard,steel,0,1.73,-.14,.24,.035,.21)
 }
+for(let i=0;i<8;i++){
+ const x=islandX+cityLanes[i%3],z=-285+i*90
+ const c=car([1,3,9,17,21,18,10,13][i],palette[i],x+2.12,z,0,'traffic')
+ c.dest={x:x+2.12,z:z-45};c.v=9
+ car([1,9,17,20][i%4],palette[7-i],islandX-201,z+12,PI)
+}
+for(let i=0;i<28;i++)people.push({promenade:true,x:islandX-215+(i%2)*5,z:-315+i*25,g:human(scene,palette[i%8]),phase:i,alert:0,v:(i%2?1:-1)*(1+i%3*.27)})
 restoreGarage()
+restoreHangars(savedHangars)
 for(let [i,id] of [8,11,15].entries()){
  const model=displayCar(id).clone(),finish=displayCar(id).userData.finish.clone()
  finish.color.setHex(palette[[1,3,7][i]])
