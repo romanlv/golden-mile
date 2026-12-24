@@ -88,10 +88,10 @@ for(let a of cars.filter(a=>a.mode==='cop'))Object.assign(a,{x:92,z:25})
 chase(6.1);assert.equal(money,balance+300);assert(!heat&&!challenge)
 assert(cars.some(c=>c.mode==='patrol'))
 assert.equal(first.id,8)
-assert.equal(showroom.length,27)
+assert.equal(showroom.length,28)
 assert.deepEqual(models.map(m=>m.name.split(' ')[0]),[
  'MINI','Toyota','Jeep','Volkswagen','Chevrolet','Audi','Rimac','Dodge',
- 'Lamborghini','Ferrari','Ford','Ford','McLaren','BMW','Tesla','Pagani','GMC','Subaru','Mazda','Mercedes-Benz','Bugatti','Honda','ThrustSSC','Yangwang','Honda','Ferrari','Rolls-Royce','McLaren'
+ 'Lamborghini','Ferrari','Ford','Ford','McLaren','BMW','Tesla','Pagani','GMC','Subaru','Mazda','Mercedes-Benz','Bugatti','Honda','ThrustSSC','Yangwang','Honda','Ferrari','Rolls-Royce','McLaren','Rolls-Royce'
 ])
 assert(!showroom.includes(7))
 for(let id of [8,9,10,11,12,13,14,15,16,17,18,19,20,21]){
@@ -332,7 +332,7 @@ assert(player.z<497)
 for(let i=0;i<130;i++)for(const p of crowd)if(p.jump)pedestrian(p,.01)
 assert(crowd.every(p=>!p.jump&&p.z===500))
 console.log('Pedestrian deflection, uninterrupted movement and recovery passed')
-const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55,palm:palms.length+76,pine:pines.length,evergreen:evergreens.length}
+const counts={signal:128,streetlight:112,floodlight:138,sign:4,umbrella:55,palm:palms.length+2*islandPalmsPerSide+emberPalms,pine:pines.length,evergreen:evergreens.length}
 for(const [kind,count] of Object.entries(counts)){
  const posts=poles.filter(p=>p.kind===kind)
  assert.equal(posts.length,count)
@@ -796,7 +796,9 @@ console.log('Six new vehicles, saved purchases and dedicated garage spaces passe
  money=250;command('Digit3');assert.equal(jetIndex,2)
  command('ArrowRight');assert.equal(jetIndex,3)
  command('ArrowRight');assert.equal(jetIndex,4)
+ command('ArrowRight');assert.equal(jetIndex,5)
  command('ArrowRight');assert.equal(jetIndex,0)
+ command('ArrowLeft');assert.equal(jetIndex,5)
  command('ArrowLeft');assert.equal(jetIndex,4)
  command('ArrowLeft');assert.equal(jetIndex,3)
  command('ArrowLeft');assert.equal(jetIndex,2)
@@ -845,7 +847,7 @@ console.log('Six new vehicles, saved purchases and dedicated garage spaces passe
  assert(onIsland(player));command('Digit5');assert(!onIsland(player))
  console.log('An-225 flight, cargo drop, landing and return passed')
 }
-for(const id of [24,25,26,27]){
+for(const id of [24,25,26,27,28]){
  money=250;shopIndex=id;shop();buy()
  assert.equal(player.id,id);assert.equal(money,250-models[id].price)
  assert.equal(player.wheels.length,id===24?2:4)
@@ -948,6 +950,7 @@ for(const id of [24,25,26,27]){
  assert(player===foot&&hangars[0].tow&&hangars[0].stored)
  for(let i=0;i<520;i++)updateDoors(.01)
  assert(!hangars[0].tow)
+ gear.gulfstream=true
  for(const b of hangars){
   Object.assign(foot,{x:b.x-12,z:b.z});updateDoors(2)
   assert.equal(nearbyHangar(),b)
@@ -972,7 +975,7 @@ for(const id of [24,25,26,27]){
   command('KeyF');assert(player===foot)
  }
  assert.deepEqual(JSON.parse(localStorage['port-sol-1']).hangars,[])
- console.log('Palm Key doors, towing, five stored aircraft, reload and retrieval passed')
+ console.log('Palm Key doors, towing, six stored aircraft, reload and retrieval passed')
 }
 {
  const tree=poles.find(p=>!p.down&&p.tree&&onIsland(p))
@@ -1003,6 +1006,79 @@ for(const id of [24,25,26,27]){
  shopIndex=0;command('Enter');assert(onIsland(player))
  command('Digit5');assert(!onIsland(player))
  console.log('Palm Key City services, shop, receipts and island delivery passed')
+}
+{
+ // The limousine keeps the Phantom's width and height with a longer cabin.
+ const size=id=>new T.Box3().setFromObject(shell(id)).getSize(V()),limo=size(28),phantom=size(26)
+ assert(abs(limo.z-phantom.z-2.8)<.05&&abs(limo.x-phantom.x)<.05&&abs(limo.y-phantom.y)<.12)
+ const parked=cars.filter(c=>c.id===28&&c.owned===undefined)
+ assert(parked.some(c=>onEmber(c))&&parked.some(c=>!fieldAt(c)))
+ assert(abs(parked[0].wheels[1].position.z-3.165)<.01)
+ console.log('Stretch limousine body and parking passed')
+}
+{
+ // Ember Isle: exactly 4,000 m away, reachable from every kind of travel.
+ assert.equal(islandX-emberX,4000);assert.equal(airfields[1].x-airfields[2].x,4000)
+ assert.equal(district(emberX+2000,46),'Open Water')
+ clearPatrol();race=null;mode='';muted=false
+ player=cars.find(a=>a.id===8);Object.assign(player,{damage:0,fuel:100,flight:false})
+ command('KeyM');assert(onEmber(player)&&!onIsland(player)&&!muted)
+ assert(!loose(player.x,player.z)&&!skyFloor(player.x,player.z)&&onEmber(sites[destination]))
+ for(const s of [0,1,2,0]){assert(sites[destination]===emberStops[s]);command('KeyQ')}
+ update(.01);hud();atlas();command('KeyN')
+ command('KeyJ');assert(!heat)
+ for(const s of emberStops)assert(!colliders.some(b=>!b.down&&pushBox(s.x,s.z,1,b)))
+ for(let i=0;i<40;i++){
+  const a=i*PI/20,x=crater.x+crater.road*cos(a),z=crater.z+crater.road*sin(a)
+  assert(!loose(x,z)&&!colliders.some(b=>pushBox(x,z,2.5,b)))
+  assert(colliders.some(b=>pushBox(crater.x+60*cos(a),crater.z+60*sin(a),1,b)))
+ }
+ for(let r=0;r<76;r+=3)assert(skyFloor(crater.x+r,crater.z)>=craterHeight(r))
+ // The coast holds a car driven straight out to sea.
+ Object.assign(player,{x:emberX+215,z:-60,h:PI/2,v:40})
+ for(let i=0;i<900;i++){keys.KeyW=true;drive(player,.01)}
+ keys.KeyW=false;assert(emberRadius(player.x,player.z)<290)
+ player.v=0;command('KeyR');assert(onEmber(player))
+ command('Digit5');assert(onIsland(player));command('KeyM');assert(onEmber(player))
+ command('KeyM');assert.equal(fieldAt(player),0)
+ command('Comma');assert(muted);command('Comma');assert(!muted)
+ // Buy the G700, fly to Ember, step out and fly home from its runway.
+ delete gear.gulfstream;money=250;command('Digit0');assert.equal(jetIndex,5);command('Enter')
+ assert(gear.gulfstream&&money===0&&player.spec.luxury)
+ const plane=player
+ command('KeyM');assert.equal(plane.phase,'Runway')
+ for(const [key,field] of [['KeyM',2],['Digit5',1],['KeyM',2],['KeyL',0]]){
+  if(!activeJet)command('Digit0')
+  keys.KeyW=true;for(let i=0;i<900;i++)flyJet(.01);keys.KeyW=false
+  assert.equal(plane.phase,'Flight')
+  command('KeyH');assert(plane.holdView);follow(.01)
+  command(key);assert.equal(plane.phase,'Approach');assert(plane.holdView)
+  let t=0;while(plane.phase!=='Parked'&&t<90){flyJet(.01);t+=.01}
+  assert.equal(plane.phase,'Parked');assert.equal(plane.x,airfields[field].x);assert.equal(plane.alt,0);assert(t<60)
+  hud();command('KeyF');assert.equal(fieldAt(player),field);assert.equal(fieldAt(sites[destination]),field)
+ }
+ // A flying Roadster descends and touches down on the island.
+ const roadster=cars.find(c=>c.id===14)
+ if(player!==foot)player.mode='parked'
+ player=roadster;Object.assign(player,{mode:'player',x:0,z:40,h:0,v:0,fuel:100,damage:0,flight:false})
+ command('KeyL');assert(player.flight);command('KeyM');assert(onEmber(player)&&player.landing)
+ for(let i=0;i<4000&&player.flight;i++)fly(player,.01)
+ assert(!player.flight&&onEmber(player));command('KeyM')
+ console.log('Ember Isle travel, G700 round trip and Roadster landing passed')
+}
+{
+ for(const s of stations){
+  for(const row of [s.kick,s.snare,s.hat,s.bass,s.stab])if(row)assert.equal(row.length,16)
+  for(const line of s.tunes){
+   assert.equal(line.length%(16*4),0)
+   for(const n of line)assert(n==='.'||Number.isFinite(s.scale[n]))
+  }
+  for(let i=0;i<512;i++)radioStep(s,i,1+i*.1)
+ }
+ player=cars.find(a=>a.id===8);player.damage=0;mode='';station=0
+ for(const want of [1,2,3,0]){command('Period');assert.equal(station,want);assert.equal(localStorage['port-sol-radio'],want);sound()}
+ player=foot;command('Period');assert.equal(station,0);sound()
+ console.log('Car radio passed')
 }
 console.log('All game checks passed')
 JS

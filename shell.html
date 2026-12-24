@@ -23,7 +23,7 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 #actions{display:flex;gap:13px;flex-wrap:wrap}
 #run{color:white;border:1px solid #b2ddffb0;background:linear-gradient(112deg,#11284c,#142248 67%,#621930);font-size:13px;letter-spacing:.045em;padding:16px 18px}
 #pagani{background:#17151dda;border:1px solid #ffcb56;color:#ffcb56;font-size:13px;padding:16px 19px}#pagani:hover{color:#21180c;background:#ffcb56}
-#falcon,#su57,#an225,#spirit,#starfighter{background:#e4f0ff;color:#182639;font-size:13px;padding:16px 19px}#falcon:hover,#su57:hover,#an225:hover,#spirit:hover,#starfighter:hover{background:#fff}
+#falcon,#su57,#an225,#spirit,#starfighter,#gulfstream{background:#e4f0ff;color:#182639;font-size:13px;padding:16px 19px}#falcon:hover,#su57:hover,#an225:hover,#spirit:hover,#starfighter:hover,#gulfstream:hover{background:#fff}
 #fly{font-size:13px;background:#a3faff;color:#102837;padding:16px 19px}#fly:hover{background:white}
 #run:hover{background:#295599}
 #run:before,#radio:before{content:"";display:inline-block;width:17px;height:10px;background:linear-gradient(90deg,#479fff 45%,transparent 45% 55%,#ff455d 55%);margin-right:9px}
@@ -141,8 +141,8 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 </style></head><body>
 <canvas id="screen"></canvas>
 <div id="front"><div class="eyebrow"><i class="logo"></i>Port Sol &nbsp; / &nbsp; Free roam</div><h1>GOLDEN<br><span>MILE</span></h1>
-<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="falcon">Fly F-16 ✈</button><button id="su57">Su-57</button><button id="an225">An-225</button><button id="spirit">B-2</button><button id="starfighter">F-104</button><button id="fly">Fly Tesla Roadster ↗</button><button id="parker">Parker Solar Probe · 4</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
-<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>U</kbd> Store</span><span><kbd>Tab</kbd> Inventory</span><span><kbd>5</kbd> Island airport</span><span><kbd>P</kbd> Controls</span></footer></div>
+<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="falcon">Fly F-16 ✈</button><button id="su57">Su-57</button><button id="an225">An-225</button><button id="spirit">B-2</button><button id="starfighter">F-104</button><button id="gulfstream">G700</button><button id="fly">Fly Tesla Roadster ↗</button><button id="parker">Parker Solar Probe · 4</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
+<footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>U</kbd> Store</span><span><kbd>Tab</kbd> Inventory</span><span><kbd>5</kbd> Island airport</span><span><kbd>M</kbd> Ember Isle</span><span><kbd>P</kbd> Controls</span></footer></div>
 <div id="mission" hidden><span id="scanCount"></span><div class="eyebrow">NASA &nbsp; / &nbsp; Solar wind survey</div><h2>Parker Solar Probe</h2><div id="sample"></div><footer><span><kbd>WASD</kbd> Steer</span><span>Stay inside each ring to scan</span><span><kbd>F</kbd> Return</span></footer></div>
 <div id="touch" hidden><div id="stickZone"></div><div id="stick"><div id="knob"></div></div><div id="menuPad"></div><div id="pads"><div id="smallPads"></div><div id="midPads"></div><div id="bigPads"></div></div></div>
 <div id="hud" hidden><div id="guide"></div><div id="stats"></div><div id="radio"></div><div id="target"></div><canvas id="map" data-key="KeyN" width="380" height="380"></canvas><div id="speed"></div><div id="toast"></div><div id="hint"></div></div>

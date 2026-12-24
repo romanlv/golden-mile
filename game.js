@@ -132,10 +132,14 @@ asphalt.onBeforeCompile=s=>{
 }
 const west=-pitch,east=16*pitch,north=-11*pitch,south=12*pitch
 const ground=box(scene,asphalt,(east+west)/2,-.06,46,east-west+190,.12,south-north+190);ground.castShadow=false
-const islandX=-2920
+const islandX=-2920,emberX=islandX-4000
 function onIsland(a){return shoreRadius(a.x,a.z)<320}
 function shoreRadius(x,z){return hypot(x-islandX,z-clamp(z,-520,612))}
-const oceanWest=islandX-1757,oceanEast=west-85
+function emberRadius(x,z){return hypot(x-emberX,z-clamp(z,-470,590))}
+function onEmber(a){return emberRadius(a.x,a.z)<345}
+// Airfields are numbered 0 mainland, 1 Palm Key and 2 Ember Isle.
+const fieldAt=a=>onEmber(a)?2:onIsland(a)?1:0
+const oceanWest=emberX-1757,oceanEast=west-85
 const ocean=box(scene,std(0x135168,.23,.35),(oceanWest+oceanEast)/2,-.55,45,oceanEast-oceanWest,.4,south-north+2300);ocean.castShadow=false
 function reflection(){
  eye.copy(cam);eye.position.y*=-1
@@ -293,15 +297,16 @@ function plant(x,z,r){
  soil.get(key).push({x,z,r})
 }
 function loose(x,z){
+ if(x<emberX+345)return emberPaved(x,z)?0:1
  if(abs(z-30)<374&&abs(x-islandX+134)<91||abs(z-210)<8&&abs(x-islandX)<45)return 0
- if(x<islandX+320)return (abs(x-islandX)<18&&abs(z-46)<710)||(abs(x-islandX-69)<57&&abs(z+10)<248)?0:1
+ if(x<islandX+320)return (abs(x-islandX)<18&&abs(z-46)<710)||(abs(x-islandX-69)<57&&abs(z+42)<280)?0:1
  if(x<west-13.5||x>east+13.5||z<north-13.5||z>south+13.5)return 1
  const plots=soil.get(blockKey(x,z))
  if(plots)for(let b of plots)if(abs(x-b.x)<b.r&&abs(z-b.z)<b.r)return 1
  return 0
 }
 function wheelSurface(a){
- const c=cos(a.h),s=sin(a.h),w=a.spec.width-.137,l=a.spec.length*.613
+ const c=cos(a.h),s=sin(a.h),w=a.spec.width-.137,l=a.spec.length*a.spec.axle
  let total=0
  for(let i=-1;i<=1;i+=2)for(let j=-1;j<=1;j+=2)
   total+=loose(a.x+i*w*c+j*l*s,a.z+i*w*s-j*l*c)
@@ -391,6 +396,7 @@ const rotors=[]
 const airportBlue=std(0x275573,.43,.34),tile=std(0x94482d),bark=std(0x573831)
 const midrise=std(0xc3b9ac)
 function district(x,z){
+ if(onEmber({x,z}))return 'Ember Isle'
  if(shoreRadius(x,z)<320)return x<islandX-40?'Palm Key City':'Palm Key Airport'
  if(x<west-95)return 'Open Water'
  if(x>east-180)return 'East Airfield'
@@ -642,12 +648,12 @@ for(let side of [-1,1]){
  }
 }
 // Keep the rear guest space independent of the numbered collection.
-const rearBays=[7.2,-7.2,12,-12,2.4,-2.4]
+const rearBays=[8,-8,12,-12,4,-4,0]
 for(const x of rearBays){
  bays.push({x:46+x,z:526,h:0})
- box(motorHall,0x424952,x,.026,20,4.3,.012,9)
- for(const side of [-1,1])box(motorHall,white,x+side*2.15,.038,20,.09,.012,9)
- label(decor,x!==rearBays.at(-1)?String(bays.length):'GUEST',46+x,1.91,530.62,2.46,1.1,PI,'#ffcd66','#202733')
+ box(motorHall,0x424952,x,.026,20,3.9,.012,9)
+ for(const side of [-1,1])box(motorHall,white,x+side*1.95,.038,20,.09,.012,9)
+ label(decor,x!==rearBays.at(-1)?String(bays.length):'GUEST',46+x,1.91,530.62,2.2,1,PI,'#ffcd66','#202733')
 }
 // Individual horizontal sections follow the overhead tracks.
 const shutter=group(world,46,0,481)
@@ -868,8 +874,8 @@ function showPole(p,visible){
  }
 }
 // Share the standing meshes. The falling copy keeps the same size and yaw.
-const islandPalmsPerSide=38
-const plantPalm=poleType('palm',palm,palms.length+2*islandPalmsPerSide,11)
+const islandPalmsPerSide=38,emberPalms=50
+const plantPalm=poleType('palm',palm,palms.length+2*islandPalmsPerSide+emberPalms,11)
 for(const [x,z] of palms){
  const yaw=rand()*6.28,size=.74+rand()*.55,r=.23*size
  plantPalm(x,z,yaw,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
@@ -1093,6 +1099,124 @@ function buildPalmCity(){
  seed=previous
 }
 buildPalmCity()
+// Ember Isle. Its runway lies exactly 4,000 metres west of Palm Key's.
+// Rectangles are [x, z, width, depth] from the runway centre line.
+const emberRoads=[[0,46,36,1420],[66,84,104,272],[140,50,12,760],[129,-38,34,14],[129,205,34,14],[-26,60,30,14]]
+const crater={x:emberX-125,z:60,r:78,h:82,road:92}
+const emberStops=[
+ {type:'Fuel',name:'Ember Fuel',color:'#ff9950',x:emberX+62,z:20},
+ {type:'Repair',name:'Crater Garage',color:'#56ddff',x:emberX+62,z:66},
+ {type:'Store',name:'Lava Outfitters',color:'#ff87b8',x:emberX+62,z:112}
+]
+const emberIsle=group(world),lavaSmoke=[]
+let craterGlow
+const craterHeight=r=>crater.h*clamp((crater.r-r)/(crater.r-17),0,1)**1.5
+function emberPaved(x,z){
+ return emberRoads.some(([X,Z,w,d])=>abs(x-emberX-X)<w/2&&abs(z-Z)<d/2)||abs(hypot(x-crater.x,z-crater.z)-crater.road)<7
+}
+function buildEmber(){
+ const previous=seed
+ seed=7331
+ const g=emberIsle,X=emberX,lava=flat(0xff6a1c),hot=flat(0xffc04a),wood=std(0x6b4630),thatch=std(0xb38a4d,.95),lamp=flat(0xffd9a0)
+ // Shallows, sand and grass meet edge to edge, so they cannot flicker from the air.
+ const outline=(r,path)=>{
+  for(let i=0;i<=96;i++){
+   const a=i*PI/48,wave=r+(r>290?7:4)*sin(a*7)+4*sin(a*11+1),x=wave*cos(a),z=(sin(a)<0?-470:590)+wave*sin(a)
+   if(i)path.lineTo(x,-z);else path.moveTo(x,-z)
+  }
+  return path
+ }
+ for(const [r,y,color,inner] of [[332,-.24,0x1f9aa0,300],[300,-.056,0x51464a,258],[258,-.03,0x4f6b46]]){
+  const shape=outline(r,new T.Shape())
+  if(inner)shape.holes.push(outline(inner,new T.Path()))
+  mesh(g,new T.ShapeGeometry(shape),color,X,y,0).rotation.x=-PI/2
+ }
+ const slab=(m,x,z,w,d,y=0)=>box(g,m,X+x,y-.025,z,w,.05,d)
+ // Draw the road in front of the grass, and paint in front of the road, at any distance.
+ const layer=(color,units)=>std(color,.65,0,{polygonOffset:true,polygonOffsetFactor:0,polygonOffsetUnits:-units})
+ const tarmac=layer(0x32343f,8),apron=layer(0x6c6a70,5),line=layer(0xeee4d5,16),centre=layer(0xffb136,16)
+ emberRoads.forEach(([x,z,w,d],i)=>slab(i===1?apron:tarmac,x,z,w,d,i===1?-.012:i?-.006:0))
+ const ring=mesh(g,new T.RingGeometry(crater.road-6,crater.road+6,96),tarmac,crater.x,.012,crater.z);ring.rotation.x=-PI/2
+ for(let i=0;i<48;i++){
+  const a=i*PI/24,dash=box(g,line,crater.x+crater.road*cos(a),.016,crater.z+crater.road*sin(a),.18,.02,4.4);dash.rotation.y=-a
+  if(i%3===0&&abs(angle(a))>.16)box(g,lamp,crater.x+99.5*cos(a),.4,crater.z+99.5*sin(a),.3,.8,.3)
+ }
+ // Runway markings and edge lights.
+ for(let z=-594;z<=686;z+=32)slab(line,0,z,.66,15,.012)
+ for(const side of [-1,1]){
+  slab(line,side*16,46,.26,1410,.012)
+  for(let z=-654;z<=746;z+=20)if(side<0?abs(z-60)>8:abs(z-84)>138)box(g,lamp,X+side*17,.17,z,.45,.34,.65)
+  for(let i=-5;i<=5;i++)slab(line,i*2.7,46+side*680,1.4,22,.012)
+ }
+ for(let z=-320;z<430;z+=14)slab(centre,140,z,.16,6,.012)
+ // Mountain with a sunken crater, ridged flanks and glowing lava channels.
+ const ridge=(a,r)=>1-(.1+.07*sin(a*9)+.05*sin(a*17+r*.09))*sin(clamp((crater.r-r)/(crater.r-17),0,1)*PI)
+ const rows=[]
+ for(const r of [78,72,66,60,54,48,42,36,31,26,21,17])rows.push(Array.from({length:97},(_,i)=>{
+  const a=i*PI/48,q=r*ridge(i%96*PI/48,r)
+  return [q*cos(a),craterHeight(r)-(r===78?.4:0)+(r===17?2.5*sin(a*5):0),q*sin(a)]
+ }))
+ rows.push(Array.from({length:97},(_,i)=>[12*cos(i*PI/48),71,12*sin(i*PI/48)]))
+ const peak=group(g,crater.x,0,crater.z)
+ surface(peak,std(0x5b4b4b,.98,0,{side:T.DoubleSide}),rows.slice(0,6))
+ surface(peak,std(0x453a40,.98,0,{side:T.DoubleSide}),rows.slice(5))
+ cyl(peak,lava,0,72.4,0,13.5,.4,40);cyl(peak,hot,2,72.7,1,7,.3,24)
+ for(const [start,end,w] of [[.35,72,2.6],[1.9,64,2],[2.75,74,2.8],[4.3,58,1.8],[5.35,72,2.3]])
+  for(const [m,k,lift] of [[lava,1,.75],[hot,.36,1]]){
+   const strip=[]
+   for(let i=0;i<=36;i++){
+    const r=17+(end-17)*i/36,a=start+.13*sin(i*.45)+.07*sin(i*.9),wide=k*w*(1.15-i/70)*(i===36?.3:1)
+    strip.push([-1,1].map(s=>{const b=a+s*wide/r,q=r*ridge(b,r);return [q*cos(b),craterHeight(r)+lift,q*sin(b)]}))
+   }
+   surface(peak,new T.MeshBasicMaterial({color:m.color,side:T.DoubleSide}),strip).castShadow=false
+  }
+ for(const a of [.35,2.75,5.35])cityLights.push({x:crater.x+80*cos(a),y:4,z:crater.z+80*sin(a),color:0xff5a1e,power:230})
+ craterGlow=glow(scene,crater.x,80,crater.z,62,34,0xff5a18,.2)
+ for(let i=0;i<9;i++){
+  const puff=glow(scene,crater.x,90,crater.z,30,30,0x6b5d66,.3)
+  puff.material.blending=T.NormalBlending;lavaSmoke.push(puff)
+ }
+ // Four rotated rectangles approximate each contour of the round mountain.
+ const contour=[77,60,45,32,20]
+ contour.forEach((r,i)=>{
+  for(const deg of [15,35,55,75])solid(crater.x,crater.z,2*r*cos(deg*PI/180),2*r*sin(deg*PI/180),i<4?craterHeight(contour[i+1]):84)
+ })
+ for(let i=0;i<70;i++){
+  const a=rand()*6.28,r=80+rand()*4,s=.5+rand()*1.5
+  mesh(g,new T.DodecahedronGeometry(s),0x443a40,crater.x+r*cos(a),s*.3,crater.z+r*sin(a)).rotation.set(a,r,0)
+ }
+ for(const s of emberStops){sites.push(s);venue(s)}
+ // Arrivals pavilion and the beach bungalows.
+ for(const dx of [-1,1])for(const dz of [-1,1]){cyl(g,wood,X+80+dx*9,3,168+dz*13,.5,6);solid(X+80+dx*9,168+dz*13,1,1,8)}
+ cyl(g,thatch,X+80,8.6,168,20,5.4,4,3).rotation.y=PI/4
+ label(g,'EMBER ISLE',X+70,5.4,168,24,3.4,-PI/2,'#ffd28a','#3b2026')
+ label(g,'WELCOME',X+80,5.4,182,14,2.6,0,'#ffd28a','#3b2026')
+ for(let i=0;i<9;i++){
+  const x=X+172+4*sin(i*3),z=-300+i*82
+  box(g,wood,x,.5,z,13,.7,12);box(g,0xe9d9bd,x+.6,2.7,z,10,3.8,9.6)
+  cyl(g,thatch,x+.5,6.1,z,9.8,3.6,4,.8).rotation.y=PI/4
+  box(g,wood,x-4.5,2,z,.16,2.6,1.4);box(g,lamp,x-4.52,2.9,z-2.8,.14,1.3,1.6);box(g,lamp,x-4.52,2.9,z+2.8,.14,1.3,1.6)
+  solid(x,z,13,12,8);cityLights.push({x:x-7,y:3.2,z,color:0xffc070,power:80})
+ }
+ for(let j=0;j<emberPalms;j++){
+  const east=j%2,size=.85+.33*sin(j*9),r=.23*size,k=Math.floor(j/2)
+  plantPalm(X+(east?212+13*sin(j*5):-243+9*sin(j*7)),-430+k*41+7*sin(j*3),j,{tree:true,scale:V(size,size,size),top:11*size,w:r,d:r})
+ }
+ registerScenery(g);bake(g)
+ seed=previous
+}
+function animateEmber(){
+ const near=abs(player.x-emberX)<1400
+ emberIsle.visible=craterGlow.visible=near
+ craterGlow.material.opacity=.16+dusk*.6
+ lavaSmoke.forEach((p,i)=>{
+  p.visible=near
+  const t=(clock*.05+i/lavaSmoke.length)%1
+  p.position.set(crater.x+t*38+3*sin(clock*.3+i),80+t*82,crater.z+5*sin(i*4+t*3))
+  p.scale.setScalar(18+t*46);p.material.opacity=.32*sin(PI*t)
+ })
+}
+buildEmber()
 for(const root of [town,decor,arena])registerScenery(root)
 bake(roads);bake(town)
 // Palm Key uses the same rounded coastline for rendering, maps and driving limits.
@@ -1101,9 +1225,10 @@ const aircraft=[
  {key:'su57',name:'Sukhoi Su-57',short:'Su-57',price:250,speed:235},
  {key:'an225',name:'Antonov An-225',short:'An-225',price:250,speed:190,cargo:true},
  {key:'spirit',name:'B-2 Spirit',short:'B-2',price:250,speed:211,bomber:true},
- {key:'starfighter',name:'Lockheed F-104 Starfighter',short:'F-104',price:225,speed:260}
+ {key:'starfighter',name:'Lockheed F-104 Starfighter',short:'F-104',price:225,speed:260},
+ {key:'gulfstream',name:'Gulfstream G700',short:'G700',price:250,speed:273,luxury:true}
 ]
-const jetKeys=['Digit1','Digit2','Digit3','Digit6','Digit7']
+const jetKeys=['Digit1','Digit2','Digit3','Digit6','Digit7','Digit0']
 const jetShortcut=index=>jetKeys[index].slice(-1)
 const airport=group(world),hangars=[]
 function buildAirport(){
@@ -1120,7 +1245,7 @@ function buildAirport(){
   mesh(g,new T.ShapeGeometry(outline),color,X,y,92).rotation.x=-PI/2
  }
  const slab=(m,x,z,w,d,y=0)=>box(g,m,X+x,y-.025,z,w,.05,d)
- slab(0x70777a,69,-10,114,496,-.01)
+ slab(0x70777a,69,-42,114,560,-.01)
  slab(0x343b46,0,46,36,1420)
  for(let z=-594;z<=686;z+=32)slab(white,0,z,.66,15,.012)
  for(const side of [-1,1]){
@@ -1132,7 +1257,7 @@ function buildAirport(){
   }
   for(let j=0;j<4;j++)slab(white,side*10,46+side*(592-36*j),3,16,.012)
  }
- slab(gold,43,-10,.27,490,.01)
+ slab(gold,43,-42,.27,554,.01)
  for(let z=50;z<=210;z+=40)slab(gold,65,z,44,.24,.01)
  for(let i=0;i<aircraft.length;i++){
   const z=-15-i*52,x=X+86
@@ -1161,8 +1286,8 @@ function buildAirport(){
    if(j===4)for(let k=-5;k<=5;k++)box(slat,glass,-.16,0,k*3.9,.12,.59,3.45)
   }
   const gate={x,z,w:.16,d:22.5,top:10}
-  const hull={x:X+105,z,w:[7.5,8,12.6,8,8.6][i],d:i===2?1.7:1.1,top:4,down:true}
-  const wings={x:X+107,z,w:2.1,d:[4.9,6.7,13.4,21.5,3.65][i],top:3,down:true}
+  const hull={x:X+105,z,w:[7.5,8,12.6,8,8.6,11.4][i],d:i===2?1.7:i===5?1.3:1.1,top:4,down:true}
+  const wings={x:X+107,z,w:2.1,d:[4.9,6.7,13.4,21.5,3.65,10.4][i],top:3,down:true}
   colliders.push(gate,hull,wings)
   hangars.push({i,x,z,door,gate,hull,wings,open:0,stored:false,tow:0})
  }
@@ -1258,8 +1383,11 @@ const models=[
  {name:'Honda CBR1000RR-R',price:70,speed:299/3.6,power:17,grip:12,width:.42,length:1.12,height:1.55,bike:true},
  {name:'Ferrari SF-24',price:225,speed:355/3.6,power:25,grip:20,width:1,length:2.69,height:1.13,formula:true},
  {name:'Rolls-Royce Phantom',price:240,speed:250/3.6,power:11,grip:9.8,width:1.01,length:2.88,height:1.65,phantom:true},
- {name:'McLaren 720S',price:250,speed:341/3.6,power:18,grip:15,width:.965,length:2.272,height:1.196,mclaren720:true}
+ {name:'McLaren 720S',price:250,speed:341/3.6,power:18,grip:15,width:.965,length:2.272,height:1.196,mclaren720:true},
+ {name:'Rolls-Royce Phantom Limousine',price:250,speed:225/3.6,power:10,grip:9.2,width:1.01,length:4.28,height:1.65,phantom:true,limo:true,axle:.7395}
 ]
+// Wheel position as a share of half the body length.
+for(const m of models)m.axle??=.613
 const showroom=models.map((_,i)=>i).filter(i=>i!==7).sort((a,b)=>models[a].price-models[b].price)
 function surface(g,m,rows){
  let pos=[],uv=[],idx=[],w=rows[0].length
@@ -1289,7 +1417,7 @@ for(let i=0;i<24;i++){
 bake(wheel);wheel.removeFromParent()
 const alloys={}
 for(let id=0;id<models.length;id++){
- const w=group(scene),spokes=[8,10,5,5,5,10,7,6,5,5,5,6,7,5,10,10,6,5,10,5,8,5,12,7,6,10,20,5][id]
+ const w=group(scene),spokes=[8,10,5,5,5,10,7,6,5,5,5,6,7,5,10,10,6,5,10,5,8,5,12,7,6,10,20,5,20][id]
  axle(w,rubber,0,.348,.225)
  for(const side of [-1,1])mesh(w,new T.TorusGeometry(.316,.034,6,36),rubber,side*.107,0,0).rotation.y=PI/2
  axle(w,black,.136,id===11?.213:.282,.023)
@@ -1903,8 +2031,41 @@ function airBrake720(g,paint,L){
  surface(wing,paint,rows)
  for(const d of [-1,1])box(wing,black,d*.49,-.053,.09,.035,.115,.083)
 }
+// Lengthen the Phantom behind its front doors, then furnish the added cabin.
+function limousine(){
+ const g=group(scene),source=shell(26),half=1.4
+ const stretch=z=>z<.72?z-half:z>1.2?z+half:mix(.72-half,1.2+half,(z-.72)/.48)
+ source.updateMatrixWorld(true)
+ const base=source.matrixWorld.clone().invert()
+ source.traverse(o=>{
+  if(!o.isMesh)return
+  const geo=o.geometry.clone().applyMatrix4(new T.Matrix4().multiplyMatrices(base,o.matrixWorld)),p=geo.attributes.position
+  for(let i=0;i<p.count;i++)p.setZ(i,stretch(p.getZ(i)))
+  p.needsUpdate=true
+  mesh(g,geo,o.material).castShadow=o.castShadow
+ })
+ const trim=group(g),chrome=std(0xe5ebf0,.17,.83),hide=std(0xeadcc4,.6),walnut=std(0x5c3420,.28,.15),neon=flat(0xc95cff),amber=flat(0xffc46b)
+ for(const d of [-1,1]){
+  for(const z of [-.35,.72,1.79])rod(trim,black,V(d*.868,1.05,z),V(d*.757,1.575,z),.036)
+  for(const z of [-.35,1.79])rod(trim,black,V(d*.975,.97,z),V(d*.955,.31,z+.05),.006)
+  box(trim,chrome,d*.99,.873,2.45,.039,.035,.22,.016)
+  box(trim,amber,d*.985,.29,.9,.02,.022,4.1)
+  box(trim,neon,d*.6,1.5,.9,.04,.025,3.3)
+ }
+ // Side bench, rear seat and a lit bar with glasses.
+ box(trim,hide,.55,.66,.75,.52,.2,2.7,.07);box(trim,hide,.77,.92,.75,.14,.46,2.7,.06)
+ box(trim,hide,0,.7,2.55,1.4,.22,.52,.08);box(trim,hide,0,1,2.8,1.4,.56,.17,.07)
+ box(trim,walnut,-.62,.78,.7,.36,.42,1.7,.03);box(trim,neon,-.43,.86,.7,.015,.025,1.6)
+ for(let i=0;i<5;i++)cyl(trim,amber,-.6,1.06,.1+i*.3,.02,.13,10,.032)
+ // Boomerang aerial on the boot.
+ rod(trim,black,V(0,1.05,3.65),V(0,1.2,3.7),.018)
+ for(const d of [-1,1])rod(trim,black,V(0,1.2,3.62),V(d*.3,1.23,3.8),.017)
+ bake(trim)
+ g.removeFromParent();return g
+}
 function shell(id){
  if(templates[id])return templates[id]
+ if(models[id].limo)return templates[id]=limousine()
  if(models[id].bike||models[id].formula)return templates[id]=trackBody(models[id].bike)
  if(id===22)return templates[id]=thrustBody()
  const speedtail=id===12,m5=id===13,sto=id===8,italia=id===9,mustang=id===10,truck=id===11,exotic=sto||italia||speedtail||id===14||id===15
@@ -2287,6 +2448,7 @@ function car(id,color,x,z,h,mode='parked'){
  const paint=new T.MeshPhysicalMaterial({color,metalness:.47,roughness:.225,clearcoat:1,clearcoatRoughness:.115,side:T.DoubleSide})
  body.traverse(o=>{if(o.material?.name==='paint')o.material=paint})
  const driver=human(g,0x25273a,true);driver.position.set(id===12?0:-.386,.07,-.043);driver.scale.setScalar((spec.height-.11)/1.84)
+ if(spec.limo)driver.position.z-=1.4
  if(id===22){driver.position.set(0,.074,-.62);driver.scale.setScalar(.58)}
  const wheels=[],lights=[],fronts=[],signals=[]
  for(let sign of [-1,1]){
@@ -2297,7 +2459,7 @@ function car(id,color,x,z,h,mode='parked'){
  if(id===11||id===16)w.scale.set(1.06,1.2,1.2)
    if(spec.bike)w.scale.x=.71
    if(spec.formula)w.scale.x=1.28
- w.position.set(spec.bike?0:sign*(spec.width-.137),[11,16].includes(id)?.42:.35,j*spec.length*.613);w.rotation.order='YXZ';wheels.push(w)}
+ w.position.set(spec.bike?0:sign*(spec.width-.137),[11,16].includes(id)?.42:.35,j*spec.length*spec.axle);w.rotation.order='YXZ';wheels.push(w)}
  let belt=spec.bike?1.22:id===11||id===16?1.25:spec.height>1.6?1.01:spec.height>1.3?.92:.835
  fronts.push(glow(g,sign*(spec.bike?.116:.64),belt-.32,spec.bike?-.911:-spec.length-.099,1.45,.6,0xffedd2,.33))
  let indicator=box(g,flat(0xff910b),sign*spec.width*.788,belt-.208,spec.bike?.77:spec.length+.09,.076,.059,.024)
@@ -2383,7 +2545,7 @@ function capture(){
  probe.update(renderer,scene);ground.visible=true;g.visible=true;scene.environment=env.texture;scene.environmentIntensity=.84
 }
 function render(){
- illuminate()
+ illuminate();animateEmber()
  arena.visible=distance(player,center)<480||!!player.flight
  for(const light of stadiumLights)light.intensity=dusk*580
  for(const d of districts.values())d.g.visible=distance(d,player)<(player.flight?890:610)
@@ -2560,7 +2722,7 @@ function crush(a,x,z,speed){
 function repair(a){
  a.body.traverse(o=>{if(o.userData.original){o.geometry.dispose();o.geometry=o.userData.original;delete o.userData.original}
  if(o.material===cracked)o.material=glass})
- a.wheels.forEach((w,i)=>{w.position.set(a.spec.bike?0:(i<2?-1:1)*(a.spec.width-.137),[11,16].includes(a.id)?.42:.35,(i%2?1:-1)*a.spec.length*.613);w.userData.bend=0})
+ a.wheels.forEach((w,i)=>{w.position.set(a.spec.bike?0:(i<2?-1:1)*(a.spec.width-.137),[11,16].includes(a.id)?.42:.35,(i%2?1:-1)*a.spec.length*a.spec.axle);w.userData.bend=0})
  for(let l of [...a.lights,...a.fronts])l.userData.smashed=false
  a.damage=0;a.last=-10;a.kick=a.roll=0;a.broken=false
  a.body.rotation.set(0,0,0)
@@ -2619,7 +2781,11 @@ function pushBox(x,z,r,b){
 // Remove only outward motion. Parallel travel and the drive back are unrestricted.
 function softEdge(a,dt){
  let dx=a.x-clamp(a.x,west-14,east+14),dz=a.z-clamp(a.z,north-14,south+14)
- if(onIsland(a)){
+ if(onEmber(a)){
+  const r=emberRadius(a.x,a.z)
+  if(r<=225)return
+  dx=(a.x-emberX)*(1-225/r);dz=(a.z-clamp(a.z,-470,590))*(1-225/r)
+ }else if(onIsland(a)){
   const r=shoreRadius(a.x,a.z)
   if(r<=188)return
   dx=(a.x-islandX)*(1-188/r);dz=(a.z-clamp(a.z,-520,612))*(1-188/r)
@@ -2732,7 +2898,7 @@ function resolve(a,b,wall){
  let r=radius(A,nx,nz)-depth*.5
  bump(a,nx,nz,depth,0,b,0,A.x-r*nx-u*nz,A.z-r*nz+u*nx)
 }
-const masses=[960,1450,1870,1210,1490,1510,1850,1920,1410,1480,1740,2360,1520,2040,1850,1160,2580,1670,1620,2490,1995,1330,10500,2480,202,798,2570,1419]
+const masses=[960,1450,1870,1210,1490,1510,1850,1920,1410,1480,1740,2360,1520,2040,1850,1160,2580,1670,1620,2490,1995,1330,10500,2480,202,798,2570,1419,3350]
 function bump(a,nx,nz,dep,offset,b,otherOffset,px,pz){
  if(a.broken||b?.broken)return
  if(px===undefined){px=a.x+sin(a.h)*offset-nx*a.spec.width;pz=a.z-cos(a.h)*offset-nz*a.spec.width}
@@ -2858,11 +3024,11 @@ function skyFloor(x,z){
  return floor
 }
 function clearPad(a,x,z){
- return (shoreRadius(x,z)<240||x>west-10&&x<east+10&&z>north-10&&z<south+10)&&!skyFloor(x,z)&&
+ return (shoreRadius(x,z)<240||emberRadius(x,z)<270||x>west-10&&x<east+10&&z>north-10&&z<south+10)&&!skyFloor(x,z)&&
   people.every(p=>hypot(x-p.x,z-p.z)>4)&&cars.every(o=>o===a||hypot(x-o.x,z-o.z)>5.8)
 }
 function landingPad(a){
- const x=clamp(a.x,west,east),z=clamp(a.z,north,south)
+ const home=!fieldAt(a),x=home?clamp(a.x,west,east):a.x,z=home?clamp(a.z,north,south):a.z
  if(clearPad(a,a.x,a.z))return {x:a.x,z:a.z}
  for(let r=0;r<=64;r+=4)for(let i=0;i<16;i++){
   const X=x+r*sin(i*PI/8),Z1=z+r*cos(i*PI/8)
@@ -3170,6 +3336,80 @@ function fighterBody(g,foil,twin,skin,slate,trim){
   cyl(g,m,0,1.81,z,r,len,32,r*.916).rotation.x=PI/2
  }
 }
+// Long-range private jet. Press H in flight to sit in the furnished cabin.
+function makeGulfstream(spec){
+ const g=group(scene),pearl=std(0xf8f4ea,.2,.34),navy=std(0x14233f,.24,.45),gold=std(0xd9a94c,.22,.82),pane=std(0x101b2b,.08,.7)
+ const rings=[[-11.3,1.93,.03,.03],[-11,1.95,.3,.27],[-10.3,2,.6,.55],[-9.3,2.1,.88,.84],[-8,2.22,1.09,1.1],[-6.5,2.26,1.18,1.2],[4,2.26,1.18,1.2],[6.4,2.4,1.02,1.05],[8.8,2.68,.66,.7],[10.8,2.95,.26,.3],[11.5,3.03,.04,.06]]
+ const arc=(z,y,w,h,from,to,k=1)=>Array.from({length:25},(_,i)=>{const a=from+(to-from)*i/24;return [w*k*cos(a),y+h*k*sin(a),z]})
+ surface(g,pearl,rings.map(r=>arc(...r,-.35,PI+.35)))
+ surface(g,navy,rings.map(r=>arc(...r,PI+.35,2*PI-.35)))
+ for(const d of [-1,1]){
+  const line=offset=>new T.CatmullRomCurve3(rings.slice(1,-1).map(([z,y,w,h])=>V(d*w*cos(.35)*1.004,y-h*sin(.35)+offset,z)))
+  mesh(g,new T.TubeGeometry(line(0),60,.045,6,false),gold)
+  mesh(g,new T.TubeGeometry(line(.13),60,.018,6,false),gold)
+  for(let i=0;i<9;i++)for(const [m,s,out] of [[gold,.31,1.19],[pane,.27,1.2]]){
+   const w=mesh(g,new T.CircleGeometry(s,24),m,d*out,2.56,-6+i*1.12);w.rotation.y=d*PI/2;w.scale.y=1.25;w.castShadow=false
+  }
+  box(g,gold,d*1.12,2.35,-7.6,.03,1.72,.05);box(g,gold,d*1.15,2.35,-6.72,.03,1.72,.05)
+ }
+ function panel(points,m,y,fin=false){
+  const geo=new T.ExtrudeGeometry(new T.Shape(points.map(([x,z])=>new T.Vector2(x,z))),{depth:.12,bevelThickness:.03,bevelSize:.03,bevelSegments:1})
+  geo.translate(0,0,-.06);geo.rotateX(PI/2);if(fin)geo.rotateZ(PI/2)
+  return mesh(g,geo,m,0,y,0)
+ }
+ // Wrapped windscreen panes over the nose.
+ for(const x of [-.62,-.21,.21,.62]){
+  const p=box(g,pane,x,2.83-abs(x)*.22,-9.02+abs(x)*.62,.4,.52,.06,.02);p.rotation.set(-.86,-x*.9,0,'YXZ')
+ }
+ for(const d of [-1,1]){
+  panel([[d*.8,-2.6],[d*10.2,3.3],[d*10.3,4.35],[d*3.4,2.3],[d*.8,2.3]],pearl,1.62).rotation.z=d*.055
+  rod(g,silver,V(d*1.1,1.7,-2.45),V(d*10.2,2.2,3.24),.06)
+  const tip=panel([[0,3.25],[1.75,4.55],[1.75,5.05],[0,4.35]],navy,2.16,true);tip.position.x=d*10.27;tip.rotation.z=-d*.2
+  ell(g,d<0?red:aqua,d*10.36,2.2,3.5,.08,.07,.16)
+  // Rear engines on short pylons.
+  box(g,pearl,d*1.35,2.75,5.7,.9,.2,1.8,.06)
+  for(const [m,r,z,len] of [[pearl,.68,5.65,3.1],[gold,.695,4.2,.12],[silver,.64,4.06,.18],[black,.55,3.95,.06],[steel,.5,7.35,.6],[black,.42,7.66,.06]])cyl(g,m,d*2.05,2.82,z,r,len,28,r*(m===pearl?.86:1)).rotation.x=PI/2
+  for(let n=0;n<12;n++)box(g,rim,d*2.05+.28*cos(n*PI/6),2.82+.28*sin(n*PI/6),3.9,.46,.03,.03).rotation.z=n*PI/6
+  panel([[0,10.1],[d*4,11.5],[d*4,12.3],[0,11.7]],pearl,6.5)
+ }
+ panel([[2.9,6.9],[6.45,10],[6.45,11.7],[2.9,10.3]],navy,0,true)
+ for(const d of [-1,1])label(g,'G700',d*.1,4.9,10,1.6,.42,d*PI/2,'#e9c67c','#14233f')
+ bake(g)
+ const wheels=group(g)
+ for(const d of [-1,0,1]){
+  const x=d*1.6,z=d?1.6:-8,r=d?.42:.3
+  rod(wheels,silver,V(x,1.7,z),V(x,r,z),.09)
+  for(const s of [-1,1])for(const [m,k,w] of [[rubber,1,.2],[silver,.55,.23]])cyl(wheels,m,x+s*.19,r,z,r*k,w,18).rotation.z=PI/2
+ }
+ bake(wheels)
+ // The shell has real window openings, so the sea and wings show through.
+ const cabin=group(g),cream=std(0xf0e4cf,.72,0,{emissive:0xf0dcc0,emissiveIntensity:.3}),leather=std(0xe6d3b3,.55),walnut=std(0x5c3420,.26,.18),carpet=std(0x1c2a49,.95),warm=flat(0xffe2ae)
+ box(cabin,carpet,0,1.3,-1.5,2.3,.08,11.6);box(cabin,cream,0,3.38,-1.5,1.7,.06,11.6)
+ for(const d of [-1,1]){
+  box(cabin,cream,d*1.13,1.76,-1.5,.07,.9,11.6);box(cabin,walnut,d*1.09,2.18,-1.5,.09,.07,11.6)
+  box(cabin,cream,d*1.02,3.13,-1.5,.07,.6,11.6).rotation.z=d*.5
+  box(cabin,warm,d*.8,3.32,-1.5,.07,.03,11.4);box(cabin,gold,d*1.1,2.9,-1.5,.05,.03,11.6)
+  for(let i=0;i<=10;i++)box(cabin,cream,d*1.13,2.55,-7.12+i*1.12,.07,.76,.5,.02)
+  for(let i=0;i<4;i++){
+   const z=-5.6+i*2.05,face=i%2?1:-1,x=d*.7,seat=group(cabin,x,1.34,z)
+   box(seat,walnut,0,.14,0,.5,.28,.5);box(seat,leather,0,.4,0,.62,.24,.62,.08)
+   box(seat,leather,0,.86,face*.3,.6,.86,.19,.07).rotation.x=face*.13
+   box(seat,cream,0,1.24,face*.31,.36,.2,.15,.05)
+   for(const s of [-1,1]){box(seat,leather,s*.34,.6,0,.1,.18,.6,.04);box(seat,gold,s*.34,.7,0,.06,.02,.46)}
+  }
+  for(const z of [-4.57,-.47]){
+   box(cabin,walnut,d*.76,2.02,z,.62,.05,.62,.02);cyl(cabin,gold,d*.8,1.67,z,.04,.68)
+   for(const s of [-1,1]){cyl(cabin,gold,d*.62,2.055,z+s*.14,.035,.012);cyl(cabin,gold,d*.62,2.11,z+s*.14,.007,.1);cyl(cabin,warm,d*.62,2.21,z+s*.14,.016,.13,12,.034)}
+  }
+ }
+ box(cabin,walnut,0,2.35,-7.2,2.3,2.2,.1);box(cabin,gold,0,2.2,-7.13,.86,1.8,.02);box(cabin,cream,0,2.2,-7.12,.8,1.74,.03)
+ box(cabin,walnut,0,2.35,4.25,2.3,2.2,.1)
+ label(cabin,'EMBER  AIR',0,3.2,-7.1,.8,.16,0,'#e9c67c','#3a2115')
+ bake(cabin);cabin.visible=false
+ const shadow=card(scene,shadowMat,0,.062,0,21,24);shadow.rotation.x=-PI/2
+ g.visible=shadow.visible=false
+ return {g,wheels,cabin,shadow,flight:true,spec,damage:0,slide:0,fuel:100}
+}
 function makeAntonov(spec){
  const g=group(scene),skin=std(0xf3f6fa,.34,.28,{side:T.DoubleSide}),blue=std(0x174baf),gold=std(0xffca14)
  const sections=[[-12.6,1.82,.04,.04],[-12.35,1.89,.59,.56],[-11.79,2,.99,.94],[-10.78,2.19,1.26,1.29],[-9.6,2.29,1.36,1.52],[-7,2.33,1.42,1.58],[3.6,2.33,1.42,1.58],[6.2,2.48,1.28,1.43],[9,2.93,.89,.99],[11.4,3.19,.48,.563],[12.4,3.2,.033,.08]]
@@ -3353,7 +3593,7 @@ function fallCargo(dt){
 const jetModels=new Map()
 function aircraftModel(index){
  const spec=aircraft[index]
- if(!jetModels.has(index))jetModels.set(index,spec.bomber?makeSpirit(spec):spec.cargo?makeAntonov(spec):makeJet(spec))
+ if(!jetModels.has(index))jetModels.set(index,spec.bomber?makeSpirit(spec):spec.cargo?makeAntonov(spec):spec.luxury?makeGulfstream(spec):makeJet(spec))
  return jetModels.get(index)
 }
 function nearbyHangar(){
@@ -3430,13 +3670,18 @@ function restoreHangars(keys){
  }
 }
 let activeJet=null
+const airfields=[
+ {name:'East Airfield',x:east-46,start:south-50,land:south-80,end:north+170},
+ {name:'Palm Key',x:islandX,start:710,land:710,end:-630},
+ {name:'Ember Isle',x:emberX,start:710,land:710,end:-630}
+]
 function launchJet(index=0){
  if(travelBlocked())return
  start()
  if(!gear[aircraft[index].key])return openHangar(index)
  if(hangars[index].stored){setStored(hangars[index],false);save()}
- const a=activeJet=aircraftModel(index)
- Object.assign(a,{previous:player,originIsland:onIsland(player),island:onIsland(player),x:onIsland(player)?islandX:east-46,z:onIsland(player)?710:south-50,v:0,h:0,alt:0,lift:0,bank:0,tilt:0,phase:'Runway',rounds:6,nextDrop:0,cargo:0,route:null,autoClimb:true})
+ const a=activeJet=aircraftModel(index),field=fieldAt(player)
+ Object.assign(a,{previous:player,originField:field,field,island:field===1,x:airfields[field].x,z:airfields[field].start,holdView:false,v:0,h:0,alt:0,lift:0,bank:0,tilt:0,phase:'Runway',rounds:6,nextDrop:0,cargo:0,route:null,autoClimb:true})
  if(player===foot)avatar.visible=false
  else Object.assign(player,{mode:'parked',v:0,slide:0,turn:0,rolling:false})
  if(a.spec.cargo){
@@ -3467,7 +3712,7 @@ function exitJet(){
   for(const pallet of a.loads)a.delivery.add(pallet)
  }
  a.g.visible=a.shadow.visible=false
- if(a.phase==='Parked'&&a.island!==a.originIsland&&!carried){
+ if(a.phase==='Parked'&&a.field!==a.originField&&!carried){
   a.previous=foot
   Object.assign(foot,{x:a.x+4,z:a.z,h:PI/2,v:0,y:0,vy:0,strafe:0})
   sync(foot,0)
@@ -3475,14 +3720,15 @@ function exitJet(){
  player=a.previous;activeJet=null;seatPlayer()
  if(player===foot)avatar.visible=true
  else player.mode='player'
+ if(fieldAt(sites[destination])!==fieldAt(player))nextStop()
  cameraHeading=player.h;orbit=0;follow(0)
  notify(district(player.x,player.z)+'   •   '+jetShortcut(aircraft.indexOf(a.spec))+' to fly again')
 }
-function landJet(toIsland=false){
+function landJet(field=0){
  const a=activeJet
- if(a.phase!=='Flight')return
- a.island=toIsland;a.holdView=false
- const x=toIsland?islandX:east-46,z=toIsland?710:south-80
+ if(a.phase!=='Flight')return a.phase==='Approach'?undefined:notify('Take off first')
+ a.field=field;a.island=field===1;if(!a.cabin)a.holdView=false
+ const {x,land:z}=airfields[field]
  // Approach from the south with a straight final segment over the runway.
  a.route=new T.CatmullRomCurve3([V(a.x,a.alt,a.z),V(a.x+sin(a.h)*160,max(a.alt,118),a.z-cos(a.h)*160),
   V(x-300,176,z+120),V(x-107,149,z+295),V(x,103,z+198),V(x,65,z),V(x,0,z-430)])
@@ -3500,12 +3746,12 @@ function flyJet(dt){
   a.z-=dt*a.v
   if(a.phase==='Runway'&&a.v>=66){a.phase='Flight';a.lift=14}
   if(!a.v&&a.phase==='Rollout')a.phase='Parked'
-  if(a.phase==='Runway'&&a.z<(a.island?-630:north+170)){a.z=a.island?710:south-50;a.v=0}
+  if(a.phase==='Runway'&&a.z<airfields[a.field].end){a.z=airfields[a.field].start;a.v=0}
  }else if(a.phase==='Flight'){
   a.v=approach(a.v,brake?52:gas?a.spec.speed:97,dt*(a.spec.cargo?16/(1+weight):a.spec.key==='starfighter'?41:32))
   turn=held('KeyD','ArrowRight')-held('KeyA','ArrowLeft')
   const aheadX=a.x+sin(a.h)*a.v*1.35,aheadZ=a.z-cos(a.h)*a.v*1.35
-  if(aheadX<islandX-325||aheadX>east+110||aheadZ<north-110||aheadZ>south+110){
+  if(aheadX<emberX-325||aheadX>east+110||aheadZ<north-110||aheadZ>south+110){
    turn=clamp(angle(atan2(620-a.x,a.z-46)-a.h)*3,-1,1)
   }
   a.h+=dt*turn*(a.spec.bomber?.77:a.spec.cargo?.89:a.spec.key==='starfighter'?1.12:a.spec.key==='su57'?1.51:1.32)
@@ -3517,7 +3763,7 @@ function flyJet(dt){
   a.alt=clamp(a.alt+dt*a.lift,min(safe,a.alt+59*dt),310)
  }else if(a.phase==='Approach'){
   const t=a.travel/a.length
-  a.v=approach(a.v,t<.71?148:68,dt*32)
+  a.v=approach(a.v,t<.71?max(148,a.length/28):68,dt*32)
   a.travel=min(a.length,a.travel+dt*a.v)
   const u=a.travel/a.length,p=a.route.getPointAt(u),dir=a.route.getTangentAt(u)
   const delta=angle(atan2(dir.x,-dir.z)-a.h)
@@ -3530,6 +3776,7 @@ function flyJet(dt){
  a.g.position.set(a.x,a.alt,a.z);a.g.rotation.set(a.tilt,-a.h,a.bank,'YXZ')
  a.wheels.scale.y=approach(a.wheels.scale.y,a.alt<43?1:.02,dt*2)
  a.wheels.position.y=1.54*(1-a.wheels.scale.y)
+ if(a.cabin)a.cabin.visible=a.holdView
  if(a.plume){
  a.plume.visible=a.v>3
  a.plume.scale.z=(gas&&a.phase!=='Approach'?1:.29)+sin(clock*44)*.06
@@ -3541,6 +3788,7 @@ $('su57').onclick=()=>launchJet(1)
 $('an225').onclick=()=>launchJet(2)
 $('spirit').onclick=()=>launchJet(3)
 $('starfighter').onclick=()=>launchJet(4)
+$('gulfstream').onclick=()=>launchJet(5)
 // An independent arcade mission keeps the player's place in Port Sol.
 let solarPass
 const scanPoints=[ [.34,.15,'FIELDS'],[-.2,-.39,'SWEAP'],[-.68,.32,'ISʘIS'],[.49,-.17,'WISPR'] ]
@@ -4337,6 +4585,12 @@ function populate(){
  let x=i%3===0?-11.14:Math.floor(rand()*5)*pitch+12.36,z=Z+rand()*MAX
  const g=human(scene,pick(palette));g.scale.setScalar(.91+rand()*.17);people.push({x,z,g,last:-1000,phase:rand()*6,alert:0,v:(rand()>.5?-1:1)*(1+rand())})
  }
+ // One limousine waits downtown and another meets arrivals on Ember Isle.
+ const previous=seed
+ let z=41
+ while(cars.some(c=>hypot(c.x+7.8,c.z-z)<7.4))z+=2
+ car(28,0x14161d,-7.8,z,PI);car(28,0xfff6e4,emberX+42,160,0)
+ seed=previous
 }
 let gear={},gearIndex=0,equipped=null,bag={}
 const effects={}
@@ -4352,7 +4606,7 @@ function save(){try{localStorage.setItem('port-sol-1',JSON.stringify({money,owne
 addEventListener('pagehide',save)
 // Two crank revolutions per cycle. Uneven pulse amplitudes retain the
 // distinctive low orders under the main firing frequency.
-const cylinders=[3,4,6,4,8,10,0,8,10,8,8,8,8,8,0,12,8,4,4,6,16,4,0,0,4,6,12,8],limitsRPM=[6200,6800,5600,7350,7600,8650,16000,6600,8500,9000,7500,5900,8400,7200,16000,9100,5900,6200,6500,6600,6800,6700,10500,30000,14500,15000,5900,8500]
+const cylinders=[3,4,6,4,8,10,0,8,10,8,8,8,8,8,0,12,8,4,4,6,16,4,0,0,4,6,12,8,12],limitsRPM=[6200,6800,5600,7350,7600,8650,16000,6600,8500,9000,7500,5900,8400,7200,16000,9100,5900,6200,6500,6600,6800,6700,10500,30000,14500,15000,5900,8500,5900]
 const ratios=[.235,.364,.505,.663,.833,1.04]
 function transmission(a,dt,load){
  let v=abs(a.v),u=v/a.spec.speed,gear=a.gear||1,limit=limitsRPM[a.id]
@@ -4410,7 +4664,135 @@ function initAudio(){
   let motor=voice('sine',550);motor.src.setPeriodicWave(firing(i%2?4:6,false))
   voices.push({motor,hiss:voice('noise',750),car:null})
  }
+ initRadio(buf)
  }catch(e){console.warn('Audio unavailable',e);fader=null}
+}
+// Car radio. Each station is a short score played live by a step sequencer.
+// Drum rows hold one bar of sixteenths. Bass digits are 0 root, 1 octave,
+// 5 fifth. Lead digits index the station's pentatonic scale.
+const stations=[
+ {name:'Sol FM',style:'Synthwave',bpm:102,swing:0,level:1,
+  chords:[[33,57,60,64],[29,57,60,65],[36,55,60,64],[31,55,59,62]],pad:'sawtooth',padCut:950,
+  kick:'x...x...x...x...',snare:'....x.......x...',hat:'..x...x...x...xx',
+  bass:'0.0.1.0.0.0.1.1.',bassCut:620,arp:true,lead:'square',scale:[69,72,74,76,79,81,84,86,88],
+  tunes:['5..4..5.6.......6..5..4.5.......3..4..6.4.......7..6..4.2.......','8..7..6.5...6.7.6.....5...4.5...8..7..6.4...6.7.7.........4.6.7.']},
+ {name:'Palm Lounge',style:'Island chill',bpm:86,swing:.3,level:1.15,
+  chords:[[38,53,57,60,64],[43,53,57,59,64],[36,52,55,59,62],[33,55,60,64,67]],stab:'x.....x...x.....',
+  kick:'x......x..x.....',snare:'....x.......x..x',hat:'x.x.x.x.x.x.x.x.',soft:true,
+  bass:'0.....5.1...5...',bassCut:480,lead:'triangle',scale:[72,74,76,79,81,84,86,88,91],
+  tunes:['..4...3.1.........2..3..4.......3...2.......1.2.4.......2.......','6..5..4.......3.4...3...2.......7..6..3.....2...5.......4...3...']},
+ {name:'Redline',style:'Drum and bass',bpm:172,swing:0,level:.95,
+  chords:[[40,59,64,67],[40,59,64,67],[36,60,64,67],[36,60,64,67],[31,59,62,67],[31,59,62,67],[38,57,62,66],[38,57,62,66]],pad:'sawtooth',padCut:700,
+  kick:'x.........x.....',snare:'....x..x.x..x...',hat:'x.x.x.x.x.x.x.xx',
+  bass:'0..0..1...0.5.0.',bassCut:900,lead:'sawtooth',scale:[64,67,69,71,74,76,79,81,83],
+  tunes:['5.....3.....2...1.......0.......4.....3.....1...2...............4.....3.....1...3...............2.....4.....5...4.......2.......','5..5..6..5..3...5.......3.......5..5..6..5..4...3...............6..6..5..4..3...4...............4..4..5..4..2...4...5...7.......']}
+]
+let station=0,radio
+try{const saved=Number(localStorage.getItem('port-sol-radio'));if(saved>=0&&saved<=stations.length&&saved%1===0)station=saved}catch{}
+const stationName=()=>stations[station]?.name||'Radio off'
+const noteHz=midi=>440*2**((midi-69)/12)
+function initRadio(noise){
+ const tone=audio.createBiquadFilter(),volume=audio.createGain()
+ tone.type='lowpass';tone.frequency.value=16000;volume.gain.value=0
+ tone.connect(volume).connect(fader)
+ radio={noise,tone,volume,bus:null}
+ tune()
+}
+// Every station gets its own bus, so ringing notes stop when you switch.
+function tune(){
+ const old=radio.bus
+ if(old){smooth(old.gain,0,.02);setTimeout(()=>old.disconnect(),250)}
+ radio.bus=null
+ const s=stations[station]
+ if(!s)return
+ const bus=radio.bus=audio.createGain(),send=radio.send=audio.createGain(),delay=audio.createDelay(1),repeat=audio.createGain()
+ bus.gain.value=s.level;send.gain.value=.36;repeat.gain.value=.38
+ delay.delayTime.value=45/s.bpm
+ bus.connect(radio.tone);send.connect(delay).connect(bus);delay.connect(repeat).connect(delay)
+ // Open on the last four bars of the intro so the melody arrives quickly.
+ radio.step=64;radio.next=audio.currentTime+.12
+}
+function changeStation(){
+ station=(station+1)%(stations.length+1)
+ try{localStorage.setItem('port-sol-radio',station)}catch{}
+ const s=stations[station]
+ notify(s?'♪ '+s.name+'   •   '+s.style:'Radio off')
+ if(!fader)return
+ tune()
+ if(!muted)radioNoise(audio.currentTime,.09,.05,2600,radio.tone)
+}
+function radioNote(type,midi,t,dur,vol,cut,echo){
+ const o=audio.createOscillator(),f=audio.createBiquadFilter()
+ o.type=type;o.frequency.value=noteHz(midi)
+ f.type='lowpass';f.frequency.setValueAtTime(cut*1.8,t);f.frequency.exponentialRampToValueAtTime(cut*.6,t+dur)
+ o.connect(f)
+ const g=audio.createGain()
+ g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.008)
+ g.gain.exponentialRampToValueAtTime(.0001,t+dur)
+ f.connect(g).connect(radio.bus);if(echo)g.connect(radio.send)
+ o.start(t);o.stop(t+dur+.02)
+}
+function radioPad(type,midi,t,dur,vol,cut){
+ const f=audio.createBiquadFilter(),g=audio.createGain()
+ f.type='lowpass';f.frequency.value=cut
+ g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+.09)
+ g.gain.setValueAtTime(vol,t+dur*.8);g.gain.linearRampToValueAtTime(.0001,t+dur*1.06)
+ f.connect(g).connect(radio.bus)
+ for(const cents of [-8,8]){
+  const o=audio.createOscillator();o.type=type;o.frequency.value=noteHz(midi+cents/100)
+  o.connect(f);o.start(t);o.stop(t+dur*1.06+.02)
+ }
+}
+function radioNoise(t,dur,vol,hz,out=radio.bus){
+ const n=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain()
+ n.buffer=radio.noise;f.type=hz>4000?'highpass':'bandpass';f.frequency.value=hz;f.Q.value=.6
+ g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur)
+ n.connect(f).connect(g).connect(out);n.start(t,Math.random()*2);n.stop(t+dur+.02)
+}
+function radioKick(t,vol){
+ const o=audio.createOscillator(),g=audio.createGain()
+ o.frequency.setValueAtTime(155,t);o.frequency.exponentialRampToValueAtTime(46,t+.11)
+ g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.0001,t+.24)
+ o.connect(g).connect(radio.bus);o.start(t);o.stop(t+.26)
+}
+// Eight bar sections: groove, first tune, second tune, then a breakdown.
+function radioStep(s,step,t){
+ const i=step%16,bar=Math.floor(step/16),part=(bar>>3)%4,six=15/s.bpm,rest=part===3&&bar%8<6
+ const [root,...chord]=s.chords[bar%s.chords.length],soft=s.soft?.6:1
+ if(s.kick[i]==='x'&&!rest)radioKick(t,.34*soft)
+ if(s.snare[i]==='x'&&!rest){
+  const ghost=i%8===4?1:.4
+  radioNoise(t,s.soft?.07:.17,.2*ghost*soft,s.soft?2900:1900)
+  if(!s.soft)radioNote('triangle',55,t,.09,.12*ghost,900)
+ }
+ if(s.hat[i]==='x')radioNoise(t,.045,(i%4?.045:.07)*soft,7600)
+ const low=s.bass[i]
+ if(low!=='.'&&!(rest&&i))radioNote(s.soft?'triangle':'sawtooth',root+(low==='1'?12:low==='5'?7:0),t,rest?six*14:six*(s.soft?4:1.9),s.soft?.27:.17,s.bassCut)
+ if(s.pad&&!i)for(const n of chord)radioPad(s.pad,n,t,six*16,.026,rest?s.padCut*1.5:s.padCut)
+ if(s.stab?.[i]==='x')for(const n of chord)radioNote('triangle',n,t,six*5,.062,1700,true)
+ if(s.arp&&(part===0||rest)&&i%2===0)radioNote('square',chord[(i/2)%3]+12,t,six*1.8,.03,2100,true)
+ if(part&&!(s.arp&&rest)){
+  const line=s.tunes[part===2?1:0],at=step%line.length,n=line[at]
+  if(n!=='.'){
+   let length=1
+   while(length<8&&line[(at+length)%line.length]==='.')length++
+   radioNote(s.lead,s.scale[n],t,six*(length+1),s.soft?.13:.062,s.soft?3000:2300,true)
+  }
+ }
+}
+function playRadio(){
+ const s=stations[station],inside=player!==foot&&player!==activeJet&&player.damage<100
+ if(!radio)return
+ // Stepping out shuts the door on the music: it dulls first, then fades.
+ smooth(radio.volume.gain,inside?1:0,inside?.08:.35);smooth(radio.tone.frequency,inside?16000:420,.06)
+ if(!s||!inside||muted)return
+ const now=audio.currentTime,six=15/s.bpm
+ // After a menu the song picks up at the step where it stopped.
+ if(radio.next<now)radio.next=now+.04
+ while(radio.next<now+.22){
+  radioStep(s,radio.step,radio.next+(radio.step%2?six*s.swing:0))
+  radio.step++;radio.next+=six
+ }
 }
 function thump(){
  if(!audio||muted)return
@@ -4424,6 +4806,7 @@ function sound(){
  if(!fader)return
  const a=player,v=a===foot?hypot(a.v,a.strafe):abs(a.v),running=a!==activeJet&&a!==foot&&a.damage<100&&a.fuel>0
  smooth(fader.gain,muted?0:.86)
+ playRadio()
  if(running){
  const n=cylinders[a.id],rpm=a.rpm||830,rev=rpm/limitsRPM[a.id],load=a.shift?.1:a.load||0
  if(previousCar!==a){
@@ -4718,6 +5101,7 @@ function clearPatrol(recoverCash=true){
 function quickChase(){
  if(player===foot||player.damage>=100||player.fuel<=0)return notify('Get a running car first')
  if(race||heat)return notify('Finish your current run first')
+ if(onEmber(player))return notify('No police on Ember Isle   •   Head back to town for a chase')
  challenge=true;pursue(2)
  notify('Interceptor run   •   Shake both units for $300',3)
 }
@@ -5019,7 +5403,7 @@ function displayCar(id){
   for(let side of [-1,1])for(let end of [-1,1]){
    if(spec.bike&&side<0)continue
    const w=(alloys[id]||wheel).clone()
-   w.position.set(spec.bike?0:side*(spec.width-.137),[11,16].includes(id)?.42:.35,end*spec.length*.613)
+   w.position.set(spec.bike?0:side*(spec.width-.137),[11,16].includes(id)?.42:.35,end*spec.length*spec.axle)
    if(side<0)w.rotation.y=PI
    if(id===11||id===16)w.scale.set(1.06,1.2,1.2)
    if(spec.bike)w.scale.x=.71
@@ -5027,7 +5411,7 @@ function displayCar(id){
    g.add(w)
   }
   if(spec.bike)g.scale.setScalar(1.64)
-  if(spec.phantom)g.scale.setScalar(.94)
+  if(spec.phantom)g.scale.setScalar(spec.limo?.7:.94)
   if(id===22)g.scale.setScalar(.79)
   g.userData.finish=finish
   displays.set(id,g)
@@ -5052,12 +5436,12 @@ function openHangar(index=0){
  jetIndex=index
  const jet=aircraft[index],has=gear[jet.key],shortfall=max(0,Math.ceil(jet.price-money))
  const action=has?'Owned · Fly':shortfall?'Need $'+shortfall+' more':'Buy & fly · $'+jet.price
- show('hangar','<div class="dealer"><div class="eyebrow">'+(onIsland(player)?'Palm Key':'East Airfield')+' &nbsp; / &nbsp; Hangar <em>$'+Math.floor(money)+'</em></div>'+
+ show('hangar','<div class="dealer"><div class="eyebrow">'+airfields[fieldAt(player)].name+' &nbsp; / &nbsp; Hangar <em>$'+Math.floor(money)+'</em></div>'+
   '<canvas id="vehicle" width="980" height="400"></canvas><div class="choose"><button data-jet="-1" aria-label="Previous jet">‹</button><strong>'+jet.name+'</strong><button data-jet="1" aria-label="Next jet">›</button></div>'+
   '<div class="specs">'+(index+1)+' of '+aircraft.length+' &nbsp; · &nbsp; '+Math.round(jet.speed*3.6)+' km/h &nbsp; · &nbsp; '+(has?'Owned':'$'+jet.price)+'</div>'+
   '<p>'+(has?'Press ':'Buy once and press ')+jetShortcut(index)+' in free roam to fly anytime.</p>'+
   '<button data-order '+(!has&&shortfall?'disabled':'')+'>'+action+'</button><button data-exit>Back</button>'+
-  '<small>← → Jet &nbsp; · &nbsp; W Take off &nbsp; · &nbsp; A / D Turn &nbsp; · &nbsp; 5 Palm Key · L East &nbsp; · &nbsp; F Exit</small></div>')
+  '<small>← → Jet &nbsp; · &nbsp; W Take off &nbsp; · &nbsp; A / D Turn &nbsp; · &nbsp; 5 Palm Key · M Ember Isle · L East &nbsp; · &nbsp; F Exit</small></div>')
  if(!jetDisplays[index]){
   const plane=aircraftModel(index),display=jetDisplays[index]=plane.g.clone()
   display.visible=true
@@ -5066,7 +5450,7 @@ function openHangar(index=0){
    for(const part of [plane.ramp,plane.freight])display.children[plane.g.children.indexOf(part)].visible=false
   }
   if(plane.plume)display.children[plane.g.children.indexOf(plane.plume)].visible=false
-  display.scale.setScalar(jet.bomber?.145:jet.cargo?.201:index?.312:.347)
+  display.scale.setScalar(jet.bomber?.145:jet.cargo?.201:jet.luxury?.226:index?.312:.347)
   display.rotation.set(0,jet.bomber?-.25:.24,0)
   display.position.set(0,0,0)
  }
@@ -5110,13 +5494,13 @@ function shop(){
 function buy(){
  let id=shopIndex,price=owned[id]===undefined?models[id].price:0
  if(money<price){$('poor').textContent='Earn $'+Math.ceil(price-money)+' more';tone(129);return}
- const island=onIsland(player),pickupX=island?islandX-119:7
+ const [pickupX,pickupZ]=[[7,-136],[islandX-119,75],[emberX+32,150]][fieldAt(player)]
  money-=price;owned[id]=tint;save()
  if(player!==foot){player.mode='parked';if(player.owned!==undefined)parkInBay(player)}
  avatar.visible=false
- let spot=island?75:-136
+ let spot=pickupZ
  for(let i=0;cars.some(a=>hypot(a.x-pickupX,a.z-spot)<=max(5.6,a.spec.length+models[id].length+.3));i++)
-  spot=(island?75:-136)+(i%2?-1:1)*7*(1+Math.floor(i/2))
+  spot=pickupZ+(i%2?-1:1)*7*(1+Math.floor(i/2))
  let old=cars.find(a=>a.owned===id)
  if(old){scene.remove(old.g);cars.splice(cars.indexOf(old),1);repair(old);old.paint.dispose()}
  player=car(id,palette[tint],pickupX,spot,0,'player');seatPlayer();player.owned=id;player.fuel=100;cameraHeading=0
@@ -5565,19 +5949,34 @@ function visitCity(){
  notify('Palm Key City   •   9 Upgrades   •   Q Next stop',4)
 }
 function nextStop(){
- const stops=onIsland(player)?cityStops:sites.filter(s=>!onIsland(s))
+ const stops=[sites.filter(s=>!fieldAt(s)),cityStops,emberStops][fieldAt(player)]
  destination=sites.indexOf(stops[(stops.indexOf(sites[destination])+1)%stops.length])
 }
-function visitIsland(){
+const arrivals=[
+ {x:east-46,z:south-50,h:0},{x:islandX+42,z:164,h:.38},{x:emberX+30,z:190,h:-.62}
+]
+function travel(field){
  if(travelBlocked())return
  start()
- const back=onIsland(player),x=back?east-46:islandX+42,h=back?0:.38
- destination=back?0:sites.indexOf(cityStops[0])
- let z=back?south-50:164
+ let {x,z,h}=arrivals[field]
  while(cars.some(c=>c!==player&&hypot(c.x-x,c.z-z)<6))z-=8
  Object.assign(player,{x,z,h,v:0,turn:0,steer:0,slide:0,bank:0,rolling:false,strafe:0,vy:0,y:0})
+ destination=field?sites.indexOf((field===1?cityStops:emberStops)[0]):0
  sync(player,0);cameraHeading=h;orbit=0;follow(0)
- notify(district(x,z)+'   •   1–3 / 6–7 Fly   •   5 Return',4)
+ notify(district(x,z)+'   •   '+(field===2?'5 Palm Key   •   M Return':'1–3 / 6–7 / 0 Fly   •   5 '+(field?'Return':'Palm Key')+'   •   M Ember Isle'),4)
+}
+function visitIsland(){travel(onIsland(player)?0:1)}
+// Jets fly the approach. A flying Roadster descends beside the runway.
+function visitEmber(){
+ if(activeJet)return landJet(2)
+ const a=player
+ if(!a.flight)return travel(onEmber(a)?0:2)
+ if(heat||race)return travelBlocked()
+ if(!onEmber(a)){
+  Object.assign(a,{x:emberX+30,z:300,h:-.3,v:40,alt:70,lift:0,targetY:70,turn:0,steer:0,bank:0})
+  cameraHeading=a.h;orbit=0;destination=sites.indexOf(emberStops[0]);sync(a,0);follow(0)
+ }
+ a.landing=true;a.pad=null;notify('Landing at Ember Isle',3)
 }
 function paintIslandMap(c){
  c.save();c.lineCap='round'
@@ -5588,7 +5987,7 @@ function paintIslandMap(c){
  c.fillStyle='#acac9e';c.fillRect(islandX-224,-343,181,746)
  c.fillStyle='#414454'
  cityRoads((x,z,w,d)=>c.fillRect(islandX+x-w/2,z-d/2,w,d))
- c.fillStyle='#81868b';c.fillRect(islandX+12,-258,114,496)
+ c.fillStyle='#81868b';c.fillRect(islandX+12,-322,114,560)
  for(const b of hangars){
   c.fillStyle=b.stored?'#76f5ce':'#364b69';c.fillRect(b.x,b.z-24,38,48)
  }
@@ -5597,12 +5996,29 @@ function paintIslandMap(c){
  for(let z=-644;z<746;z+=40)c.fillRect(islandX-2,z,4,21)
  c.restore()
 }
+function paintEmberMap(c){
+ c.save();c.lineCap='round'
+ for(const [r,color] of [[300,'#6b5d5c'],[258,'#4f6b46']]){
+  c.strokeStyle=color;c.lineWidth=r*2
+  c.beginPath();c.moveTo(emberX,-470);c.lineTo(emberX,590);c.stroke()
+ }
+ c.strokeStyle='#353948';c.lineWidth=13;c.beginPath();c.arc(crater.x,crater.z,crater.road,0,PI*2);c.stroke()
+ emberRoads.forEach(([x,z,w,d],i)=>{c.fillStyle=i===1?'#81868b':'#353948';c.fillRect(emberX+x-w/2,z-d/2,w,d)})
+ for(const [r,color] of [[78,'#453a40'],[40,'#6a4a44'],[17,'#ff7a26']]){
+  c.fillStyle=color;c.beginPath();c.arc(crater.x,crater.z,r,0,PI*2);c.fill()
+ }
+ c.fillStyle='#ffeec2'
+ for(let z=-644;z<746;z+=40)c.fillRect(emberX-2,z,4,21)
+ c.restore()
+}
 function atlas(){
  show('atlas','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Street map</div><h2>'+district(player.x,player.z)+'</h2><canvas id="atlas" width="1520" height="840" style="width:100%;max-height:61vh;object-fit:contain"></canvas><p><kbd>Q</kbd> '+sites[destination].name+' &nbsp; · &nbsp; <kbd>N</kbd> Back</p>')
  const c=$('atlas').getContext('2d')
  c.fillStyle='#17374b';c.fillRect(0,0,1520,840)
  c.save();const scale=min(1480/(east-islandX+412),820/(south-north+152))
- c.translate(760-(east+islandX-260)*scale/2,420-(north+south)*scale/2);c.scale(scale,scale);paintIslandMap(c)
+ // West of the halfway point the same window slides over Ember Isle.
+ const westView=player.x<(islandX+emberX)/2
+ c.translate(760-(westView?emberX+islandX:east+islandX-260)*scale/2,420-(north+south)*scale/2);c.scale(scale,scale);paintIslandMap(c);paintEmberMap(c)
  c.fillStyle='#696047';c.fillRect(west-76,north-76,east-west+152,south-north+152)
  c.fillStyle='#425441';c.fillRect(west-10,north-10,east-west+20,south-north+20)
  c.fillStyle='#313040';c.fillRect(-10,Z-10,MAX+20,MAX+20)
@@ -5616,9 +6032,9 @@ function atlas(){
  }
  c.fillStyle='#c1c2c9';c.fillRect(east-60,north,28,south-north)
  c.fillStyle='#252333'
- for(let b of colliders)if(b.w>2)c.fillRect(b.x-b.w,b.z-b.d,2*b.w,2*b.d)
+ for(let b of colliders)if(b.w>2&&b.x!==crater.x)c.fillRect(b.x-b.w,b.z-b.d,2*b.w,2*b.d)
  c.textAlign='center';c.font='bold 35px Arial';c.lineWidth=7;c.strokeStyle='#16152a'
- for(let [name,x,z,angle] of [['PALM KEY CITY',islandX-158,46,-PI/2],['NORTH RIDGE',340,-407,0],['DUNE BEACH',-48,46,-PI/2],['PORT SOL',316,143,0],['SOUTH GARDENS',348,508,0],['EAST AIRFIELD',east-46,46,-PI/2],['IRON QUAY',1012,184,0],['RED MESA',730,842,0],['EVERGREEN',552,-730,0]]){
+ for(let [name,x,z,angle] of [['EMBER ISLE',emberX+190,46,-PI/2],[westView?'':'← EMBER ISLE · 4,000 M',islandX+30,-860,0],[westView?'PALM KEY · 4,000 M →':'',islandX-30,-860,0],['PALM KEY CITY',islandX-158,46,-PI/2],['NORTH RIDGE',340,-407,0],['DUNE BEACH',-48,46,-PI/2],['PORT SOL',316,143,0],['SOUTH GARDENS',348,508,0],['EAST AIRFIELD',east-46,46,-PI/2],['IRON QUAY',1012,184,0],['RED MESA',730,842,0],['EVERGREEN',552,-730,0]]){
   c.save();c.translate(x,z);c.rotate(angle);c.strokeText(name,0,0);c.fillStyle='#fff5cb';c.fillText(name,0,0);c.restore()
  }
  sites.forEach((o,i)=>{
@@ -5649,8 +6065,8 @@ function recover(){
  if(abs(player.v)>4)return notify('Slow down for recovery')
  let a=player,x=gridX(a.x),z=gridZ(a.z)
  let candidates=[]
- if(onIsland(a)){
-  for(let i=0;i<24;i++)candidates.push([islandX+42,164-i*8,0])
+ if(fieldAt(a)){
+  for(let i=0;i<24;i++)candidates.push([(onEmber(a)?emberX+30:islandX+42),164-i*8,0])
  }else for(let i of [0,1,-1,2,-2,3,-3]){
  candidates.push([x+2.4,clamp(a.z+i*7,north,south),0],[clamp(a.x+i*7,west,east),z+2.4,PI/2])}
  let spot=candidates.find(([x,z])=>cars.every(b=>a===b||hypot(x-b.x,z-b.z)>5.5))
@@ -5662,7 +6078,7 @@ function recover(){
 }
 function pause(){
  if(touchUI)return touchMenu()
- show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Road book</h2><p>4 · Parker Solar Probe &nbsp; / &nbsp; 5 · Island airport · R to store after landing<br>8 · Palm Key City &nbsp; / &nbsp; 9 · Upgrade shop<br>1 · F-16 &nbsp; / &nbsp; 2 · Su-57 &nbsp; / &nbsp; 3 · An-225 &nbsp; / &nbsp; 6 · B-2 Spirit (Q drops bombs) &nbsp; / &nbsp; 7 · F-104 &nbsp; / &nbsp; L · Auto land<br>L · Roadster flight &nbsp; / &nbsp; Space ↑ &nbsp; Shift ↓<br>Z · Soccer stadium &nbsp; / &nbsp; Y · Home &nbsp; / &nbsp; I · Garage &nbsp; / &nbsp; O · Dealership<br>Tab · Inventory &nbsp; / &nbsp; U · Store &nbsp; / &nbsp; K · Wardrobe &nbsp; / &nbsp; V · Speed strip<br>WASD or arrows &nbsp; · &nbsp; Drive and walk<br>Space &nbsp; · &nbsp; Handbrake or jump &nbsp; / &nbsp; Shift &nbsp; · &nbsp; Super sprint<br>F &nbsp; · &nbsp; Enter or exit &nbsp; / &nbsp; E &nbsp; · &nbsp; Interact<br>N · Map &nbsp; / &nbsp; Q · Destination &nbsp; / &nbsp; X &nbsp; · &nbsp; Cancel run or swing pickaxe<br>Mouse · Look on foot / A D · Strafe<br>Drag · Look while driving &nbsp; / &nbsp; C &nbsp; · &nbsp; Camera<br>R &nbsp; · &nbsp; Recovery &nbsp; / &nbsp; T &nbsp; · &nbsp; Change time<br>J &nbsp; · &nbsp; Police chase &nbsp; / &nbsp; B &nbsp; · &nbsp; Look back<br>H &nbsp; · &nbsp; Horn &nbsp; / &nbsp; G &nbsp; · &nbsp; Graphics &nbsp; / &nbsp; M &nbsp; · &nbsp; Sound</p><em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine. Police watch for speeding, theft and property damage.</em><p>Park beside a bank, step out and approach the green ring. Escape by turning corners until the patrol loses sight.</p><p><kbd>P</kbd> Resume</p>')
+ show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Road book</h2><p>4 · Parker Solar Probe &nbsp; / &nbsp; 5 · Island airport · R to store after landing &nbsp; / &nbsp; M · Ember Isle<br>8 · Palm Key City &nbsp; / &nbsp; 9 · Upgrade shop<br>1 · F-16 &nbsp; / &nbsp; 2 · Su-57 &nbsp; / &nbsp; 3 · An-225 &nbsp; / &nbsp; 6 · B-2 Spirit (Q drops bombs) &nbsp; / &nbsp; 7 · F-104 &nbsp; / &nbsp; 0 · G700 (H for the cabin) &nbsp; / &nbsp; L · Auto land<br>L · Roadster flight &nbsp; / &nbsp; Space ↑ &nbsp; Shift ↓<br>Z · Soccer stadium &nbsp; / &nbsp; Y · Home &nbsp; / &nbsp; I · Garage &nbsp; / &nbsp; O · Dealership<br>Tab · Inventory &nbsp; / &nbsp; U · Store &nbsp; / &nbsp; K · Wardrobe &nbsp; / &nbsp; V · Speed strip<br>WASD or arrows &nbsp; · &nbsp; Drive and walk<br>Space &nbsp; · &nbsp; Handbrake or jump &nbsp; / &nbsp; Shift &nbsp; · &nbsp; Super sprint<br>F &nbsp; · &nbsp; Enter or exit &nbsp; / &nbsp; E &nbsp; · &nbsp; Interact<br>N · Map &nbsp; / &nbsp; Q · Destination &nbsp; / &nbsp; X &nbsp; · &nbsp; Cancel run or swing pickaxe<br>Mouse · Look on foot / A D · Strafe<br>Drag · Look while driving &nbsp; / &nbsp; C &nbsp; · &nbsp; Camera<br>R &nbsp; · &nbsp; Recovery &nbsp; / &nbsp; T &nbsp; · &nbsp; Change time<br>J &nbsp; · &nbsp; Police chase &nbsp; / &nbsp; B &nbsp; · &nbsp; Look back<br>H &nbsp; · &nbsp; Horn &nbsp; / &nbsp; . (period) &nbsp; · &nbsp; Radio station &nbsp; / &nbsp; G &nbsp; · &nbsp; Graphics &nbsp; / &nbsp; , (comma) &nbsp; · &nbsp; Sound</p><em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine. Police watch for speeding, theft and property damage.</em><p>Park beside a bank, step out and approach the green ring. Escape by turning corners until the patrol loses sight.</p><p><kbd>P</kbd> Resume</p>')
 }
 let far=false
 function start(){
@@ -5682,7 +6098,8 @@ function command(code){
  }
  if(code==='Digit8'&&!mode&&!accident)return visitCity()
  if(code==='Digit9'&&!mode&&!accident&&!travelBlocked()){start();return upgradeShop()}
- if(code==='Digit5'&&!mode&&!accident)return activeJet?landJet(true):visitIsland()
+ if(code==='Digit5'&&!mode&&!accident)return activeJet?landJet(1):visitIsland()
+ if(code==='KeyM'&&!mode&&!accident)return visitEmber()
  if(code==='Digit4'&&!mode&&!accident)return startProbe()
  if(mode==='upgrade')return workshopKey(code)
  if(mode==='hangar')return hangarAction(code)
@@ -5737,6 +6154,7 @@ function command(code){
  if(code==='Escape'||code==='KeyP')return mode?show(''):pause()
  if(mode)return
  if(player===activeJet){
+  if(code==='KeyH'&&activeJet.cabin){activeJet.holdView=!activeJet.holdView;return}
   if(activeJet.spec.cargo){
    const a=activeJet
    if(code==='KeyH'){a.holdView=!a.holdView;return}
@@ -5751,8 +6169,8 @@ function command(code){
   if(code==='KeyQ'&&activeJet.spec.bomber)return releaseBomb(activeJet)
   if(code==='KeyE'&&activeJet.spec.cargo)return cargoAction(activeJet)
   if(code==='KeyL')return landJet()
-  if(code==='KeyF'||jetKeys.includes(code))return activeJet.v===0?exitJet():notify('5 Palm Key · L East · Wait for a full stop')
-  if(!['KeyC','KeyT','KeyG','KeyM','KeyN'].includes(code))return
+  if(code==='KeyF'||jetKeys.includes(code))return activeJet.v===0?exitJet():notify('5 Palm Key · M Ember Isle · L East · Wait for a full stop')
+  if(!['KeyC','KeyT','KeyG','Comma','KeyN'].includes(code))return
  }
  if(jetKeys.includes(code))return launchJet(jetKeys.indexOf(code))
  if(player.flight&&['KeyF','KeyV','KeyR','KeyJ','KeyE'].includes(code))return notify('Press L to land first')
@@ -5785,12 +6203,13 @@ function command(code){
  case 'KeyX':if(race){race=null;notify('Run cancelled')}else if(player===foot){if(onPitch(foot))tackle();else swingPick()};break
  case 'KeyT':solar=night>.5?.08:sin(solar)>.48?4.5:1.35;lighting();capture();break
  case 'KeyC':far=!far;break
+ case 'Period':if(player!==foot)changeStation();break
  case 'KeyG':quality=1-quality;wetLevel.value=quality;resize();notify(quality?'Full reflections':'Performance mode');break
- case 'KeyM':muted=!muted;if(mixBus)smooth(mixBus.gain,muted?0:1);notify(muted?'Muted':'Sound on');break
+ case 'Comma':muted=!muted;if(mixBus)smooth(mixBus.gain,muted?0:1);notify(muted?'Muted':'Sound on');break
  }
 }
 addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey)return
- if(/^(Key|Digit|Arrow|Space)/.test(e.code))setTouch(false)
+ if(/^(Key|Digit|Arrow|Space|Period|Comma)/.test(e.code))setTouch(false)
  if(['Space',...dirs].includes(e.code)||active&&e.code==='Tab'||(mode==='supply'||mode==='inventory')&&e.code==='Enter')e.preventDefault()
  if(!e.repeat)command(e.code)
  if(!mode||mode==='home'||mode==='solar')keys[e.code]=true
@@ -5833,6 +6252,7 @@ const pads=[
  ['KeyF','smallPads',c=>c==='car'?'Exit':c==='solar'&&'Return'],
  ['KeyR','smallPads',c=>c==='home'&&'Rest'],
  ['KeyH','smallPads',c=>c==='car'&&'Horn'],
+ ['Period','smallPads',c=>(c==='car'||c==='hover')&&'Radio'],
  ['KeyC','smallPads',c=>(driven(c)||walking(c))&&'Camera'],
  ['KeyB','smallPads',c=>(driven(c)||walking(c)&&heat)&&'Look back'],
  ['KeyQ','smallPads',c=>c==='jet'&&activeJet.spec.bomber&&activeJet.phase==='Flight'&&'Bomb · '+activeJet.rounds],
@@ -5843,7 +6263,7 @@ const pads=[
  ['KeyS','bigPads',c=>driven(c)&&'Brake'],
  ['KeyW','bigPads',c=>driven(c)&&'Gas']
 ].map(([code,row,label])=>({code,row,label,text:''}))
-const padCode=new Map([['Esc','Escape'],['Space','Space'],['Tab','Tab'],['1–3 / 6–7','Jets']])
+const padCode=new Map([['Esc','Escape'],['Space','Space'],['Tab','Tab'],['1–3 / 6–7 / 0','Jets']])
 const phrases=[
  [/^Z Soccer.*/,'Tap ☰ for shops, cars, jets and soccer'],
  [/Hold W to load/g,'Hold GAS to load'],[/Hold W\b/g,'Hold GAS'],[/Hold S\b/g,'Hold BRAKE'],[/W Load and take off/,'GAS Load and take off'],
@@ -5854,8 +6274,8 @@ const phrases=[
  [/E to fly/,'Tap to fly'],[/E Load freight/,'Load freight'],[/   •   (U|Tab)$/,'   •   ☰'],
  [/E Shoot   •   X Slide tackle/,'Walk into the ball to dribble'],[/F to (drive|exit)/,'Exit when stopped'],
  [/E to enter your house/,'Tap to enter your house'],[/(Home · )?F to get out/,'Tap EXIT to get out'],[/[Pp]ress F to get out/,'tap EXIT'],
- [/9 Upgrades   •   Q Next stop/,'Walk or drive to a marker'],[/1–3 \/ 6–7 Fly   •   5 Return/,'☰ Jets to fly or return'],
- [/5 Palm Key · L East · Wait/,'Pick a landing field · Wait'],[/\d to fly again/,'☰ Jets to fly again'],
+ [/9 Upgrades   •   Q Next stop/,'Walk or drive to a marker'],[/1–3 \/ 6–7 \/ 0 Fly.*/,'☰ to fly or travel'],[/5 Palm Key   •   M Return/,'☰ to travel'],
+ [/5 Palm Key · M Ember Isle · L East · Wait/,'Pick a landing field · Wait'],[/\d to fly again/,'☰ Jets to fly again'],
  [/SHIFT · NITRO/,'NITRO'],[/Hold Shift to sprint/,'Hold SPRINT to run'],[/Hold Shift while/,'Hold NITRO while'],
  [/Press Space again/,'Tap JUMP again'],[/X breaks glass/,'SWING breaks glass'],[/ with E at/,' at'],[/Press Tab to use/,'Use it from ☰ Inventory'],
  [/Tab · /g,''],[/ with [UO]\b/g,''],[/ · Press \d to fly/g,''],[/(Buy once and press|Press) \d in free roam to fly anytime/,'Fly anytime from ☰ Jets once you own it'],
@@ -5876,17 +6296,17 @@ function touchHtml(s,panel=false){
   if(!panel&&player.flight){
    // The Roadster lands where it is. Only jets choose an airfield.
    if(player!==activeJet&&code==='Digit5')return ''
-   if(/^(Palm Key|East)$/.test(label))label=player===activeJet?'Land · '+label:'Land here'
+   if(player===activeJet?/^(Palm Key|East|Ember Isle)$/.test(label):label==='East')label=player===activeJet?'Land · '+label:'Land here'
   }
   return '<button data-key="'+code+'">'+(label||key)+'</button> '
  }).trim()
 }
 function touchMenu(){
- const items=[['KeyP','Resume'],['KeyN','Map'],['KeyT','Time of day'],['KeyG',quality?'Faster graphics':'Full graphics'],['KeyM',muted?'Sound on':'Mute']]
+ const items=[['KeyP','Resume'],['KeyN','Map'],['KeyT','Time of day'],['KeyG',quality?'Faster graphics':'Full graphics'],['Comma',muted?'Sound on':'Mute']]
  if(player!==activeJet)items.splice(2,0,['Tab','Inventory'],
   ...race?[['KeyX','Cancel run']]:[],...player!==foot?[['KeyR','Recover car']]:[],...player.id===14?[['KeyL',player.flight?'Land Roadster':'Fly Roadster']]:[],
   ['KeyU','Sol Supply'],['KeyO','Car dealer'],['Digit9','Upgrades'],['Jets','Jets'],['KeyI','Garage'],['KeyY','Home'],['KeyK','Wardrobe'],['KeyZ','Soccer'],
-  ['KeyJ','Police chase'],['KeyV','Speed strip'],['Digit5',onIsland(player)?'Fly to mainland':'Island airport'],['Digit8','Palm Key City'],['Digit4','Solar probe'])
+  ['KeyJ','Police chase'],['KeyV','Speed strip'],['Digit5',onIsland(player)?'Fly to mainland':'Island airport'],['KeyM',onEmber(player)?'Fly to mainland':'Ember Isle'],['Digit8','Palm Key City'],['Digit4','Solar probe'])
  show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Menu</h2><div class="menuGrid">'+
   items.map(([code,label])=>'<button data-key="'+code+'">'+label+'</button>').join('')+'</div>'+
   '<p>Drag the scene to look around. The stick steers, walks and banks. Tap the map to see the whole city.</p>'+
@@ -6043,6 +6463,7 @@ function map(dest){
  nav.setTransform(1,0,0,1,190,190);nav.fillStyle='#14475b';nav.fillRect(-190,-190,380,380)
  nav.save();nav.rotate(a);nav.scale(k,k);nav.translate(-x,-z)
  if(abs(x-islandX)<520)paintIslandMap(nav)
+ if(abs(x-emberX)<560)paintEmberMap(nav)
  nav.fillStyle='#625b45';nav.fillRect(west-76,north-76,east-west+152,south-north+152)
  nav.fillStyle='#464e3a';nav.fillRect(west-12,north-12,east-west+24,south-north+24)
  nav.fillStyle='#85838d'
@@ -6057,7 +6478,7 @@ function map(dest){
  nav.fillRect(i*pitch-9,Z-9,18,MAX+18)
  nav.fillRect(-9,Z+i*pitch-9,MAX+18,18)}
  nav.fillStyle='#15152588'
- for(let b of colliders)if(b.w>2&&abs(b.x-x)<218&&abs(b.z-z)<218)nav.fillRect(b.x-b.w,b.z-b.d,b.w*2,b.d*2)
+ for(let b of colliders)if(b.w>2&&b.x!==crater.x&&abs(b.x-x)<218&&abs(b.z-z)<218)nav.fillRect(b.x-b.w,b.z-b.d,b.w*2,b.d*2)
  nav.restore()
  function dot(o,r,color,edge=false){
  let dx=(o.x-x)*k,dy=(o.z-z)*k,d=hypot(dx,dy)
@@ -6086,12 +6507,12 @@ function hud(){
  if(clock>noticeUntil)$('toast').textContent=''
  if(a===activeJet){
   const stopped=a.v===0
-  const field=a.island?'Palm Key':'East Airfield'
+  const field=airfields[a.field].name
   html('stats',field.toUpperCase()+' &nbsp; / &nbsp; '+a.phase.toUpperCase())
   html('speed',a.spec.name+'<br><strong>'+Math.round(a.v*3.6)+'</strong> KM/H<br><em>'+Math.round(a.alt)+' m</em> ALTITUDE')
-  html('hint',a.phase==='Flight'?'<kbd>A D</kbd> Turn · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>L</kbd> East':a.phase==='Runway'?'<kbd>W</kbd> Hold for takeoff · <kbd>S</kbd> Brake':stopped?'<kbd>F</kbd> Exit aircraft':'Automatic landing · '+field)
+  html('hint',a.phase==='Flight'?'<kbd>A D</kbd> Turn · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>M</kbd> Ember Isle · <kbd>L</kbd> East':a.phase==='Runway'?'<kbd>W</kbd> Hold for takeoff · <kbd>S</kbd> Brake':stopped?'<kbd>F</kbd> Exit aircraft':'Automatic landing · '+field)
   html('guide',stopped?'<kbd>F</kbd> Exit aircraft':'<kbd>C</kbd> Camera · <kbd>B</kbd> Look back')
-  html('radio',a.phase==='Flight'?'W / S &nbsp; THROTTLE':a.spec.short)
+  html('radio',a.cabin?'<kbd>H</kbd> '+(a.holdView?'Outside':'Cabin'):a.phase==='Flight'?'W / S &nbsp; THROTTLE':a.spec.short)
   if(a.spec.bomber&&a.phase==='Flight')html('guide','<kbd>Q</kbd> Drop bomb · '+a.rounds+' remaining · 40 m minimum')
   if(a.spec.cargo){
    const load=a.transport?a.previous.spec.name:a.loads.length+(a.loads.length===1?' pallet':' pallets')
@@ -6101,7 +6522,7 @@ function hud(){
    else if(stopped&&a.phase==='Runway'&&!a.transfer)hint=(a.previous!==foot?'<kbd>Q</kbd> '+(a.transport?'Pallets':'Your vehicle')+' · ':'')+'<kbd>E</kbd> Load · <kbd>W</kbd> Load & fly'
    else if(stopped&&a.cargo)hint='<kbd>E</kbd> Unload · '+(a.phase==='Runway'?'<kbd>W</kbd> Take off':field)
    else if(stopped&&a.phase==='Parked')hint='<kbd>F</kbd> '+(a.transport?'Drive unloaded vehicle':'Exit aircraft')
-   else if(a.phase==='Flight'&&a.cargo)hint=(a.transport?'Vehicle secured':'<kbd>E</kbd> Drop pallet')+' · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>L</kbd> East'
+   else if(a.phase==='Flight'&&a.cargo)hint=(a.transport?'Vehicle secured':'<kbd>E</kbd> Drop pallet')+' · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>M</kbd> Ember Isle · <kbd>L</kbd> East'
    if(hint)html('hint',hint)
   }
   if(a.island&&a.phase==='Parked')html('guide','<kbd>R</kbd> Store in H0'+(aircraft.indexOf(a.spec)+1)+' · <kbd>F</kbd> Exit')
@@ -6109,7 +6530,7 @@ function hud(){
   $('target').hidden=false;routeRing.visible=false;map(null);return
  }
  html('stats','<b>$'+Math.floor(money).toLocaleString()+'</b>'+(heat?'<em>'+('◆ '.repeat(heat))+(loot?' $'+loot+' BAG':'')+'</em>':district(a.x,a.z).toUpperCase()))
- html('speed',driving?(gear.nitro&&!a.flight?'<small>SHIFT · NITRO '+Math.round(nitro/3*100)+'%</small><br>':'')+a.spec.name+'<br><small><em>'+(a.v<-.4?'R':a.gear||1)+'</em> &nbsp; '+(a.damage>=100||!a.fuel?'OFF':Math.round((a.rpm||850)/50)*50+' RPM')+'</small><br><strong>'+Math.round(abs(a.v)*3.6)+'</strong> <small>KM/H</small><br><small><em>FUEL '+Math.ceil(a.fuel)+'%</em> &nbsp; BODY '+Math.ceil(100-a.damage)+'%</small>':hypot(a.v,a.strafe)>6?'<em>SUPER SPRINT</em><br><strong>'+Math.round(hypot(a.v,a.strafe)*3.6)+'</strong> <small>KM/H</small>':'<kbd>K</kbd> Wardrobe<br><kbd>Space</kbd> Jump<br><kbd>Shift</kbd> Super sprint')
+ html('speed',driving?'<small id="tuner">♪ '+stationName()+' &nbsp;<kbd>.</kbd></small><br>'+(gear.nitro&&!a.flight?'<small>SHIFT · NITRO '+Math.round(nitro/3*100)+'%</small><br>':'')+a.spec.name+'<br><small><em>'+(a.v<-.4?'R':a.gear||1)+'</em> &nbsp; '+(a.damage>=100||!a.fuel?'OFF':Math.round((a.rpm||850)/50)*50+' RPM')+'</small><br><strong>'+Math.round(abs(a.v)*3.6)+'</strong> <small>KM/H</small><br><small><em>FUEL '+Math.ceil(a.fuel)+'%</em> &nbsp; BODY '+Math.ceil(100-a.damage)+'%</small>':hypot(a.v,a.strafe)>6?'<em>SUPER SPRINT</em><br><strong>'+Math.round(hypot(a.v,a.strafe)*3.6)+'</strong> <small>KM/H</small>':'<kbd>K</kbd> Wardrobe<br><kbd>Space</kbd> Jump<br><kbd>Shift</kbd> Super sprint')
  if(!driving&&closestCar())hint='<kbd>F</kbd> Take '+closestCar().spec.name
  if(s&&!heat&&!r){
  hint=s.type==='Bank'&&driving?'<kbd>F</kbd> Exit to rob the bank':'<kbd>E</kbd> '+({Bank:s.cool>clock?'Vault locked · '+Math.ceil(s.cool-clock)+'s':'Rob '+s.name+' · $1,200',Home:driving?'Home · F to get out':'Enter your house',Garage:'Visit garage',Stadium:'Play soccer',Prison:'Prison rules',Store:'Shop at '+s.name,Upgrade:'Upgrade shop',Motors:'Browse cars from $35',Fuel:'Fill tank · $0.25 per %',Repair:'Rebuild car · $25',Sprint:'Start sprint'+(best?' · Best '+best.toFixed(1)+'s':''),Delivery:'Deliver fragile glass'})[s.type]
@@ -6123,7 +6544,7 @@ function hud(){
   }else if(abs(a.v)<4)hint='<kbd>V</kbd> Test '+a.spec.name+' at East Airfield'
  }
  if(a.id===14&&!r){
-  if(a.flight)hint='<em>'+Math.round(a.alt)+' m</em> &nbsp; '+(a.landing?'Auto landing &nbsp; <kbd>L</kbd> Cancel':'<kbd>Space</kbd> Up &nbsp; <kbd>Shift</kbd> Down &nbsp; <kbd>5</kbd> Palm Key · <kbd>L</kbd> East')
+  if(a.flight)hint='<em>'+Math.round(a.alt)+' m</em> &nbsp; '+(a.landing?'Auto landing &nbsp; <kbd>L</kbd> Cancel':'<kbd>Space</kbd> Up &nbsp; <kbd>Shift</kbd> Down &nbsp; <kbd>5</kbd> Palm Key · <kbd>M</kbd> Ember Isle · <kbd>L</kbd> East')
   else if(a.fuel&&a.damage<100)hint+='<kbd>L</kbd> Fly Roadster'
  }
  const soccer=!driving&&onPitch(a)&&!heat&&!r
@@ -6135,7 +6556,7 @@ function hud(){
   hint=bay.tow?'Parking '+spec.short:'<kbd>E</kbd> '+(!gear[spec.key]?'Shop':bay.stored?'Fly':'Store')+' '+spec.short
  }
  if(district(a.x,a.z)==='Palm Key City'&&!hint&&!heat&&!r)hint='<kbd>9</kbd> Upgrade shop · <kbd>5</kbd> East Airfield'
- if(onIsland(a)&&!hint&&!heat&&!r)hint='<kbd>1–3 / 6–7</kbd> Fly · <kbd>5</kbd> East Airfield'
+ if(fieldAt(a)&&!hint&&!heat&&!r)hint='<kbd>1–3 / 6–7 / 0</kbd> Fly · '+(onEmber(a)?'<kbd>5</kbd> Palm Key · <kbd>M</kbd> East Airfield':'<kbd>5</kbd> East Airfield · <kbd>M</kbd> Ember Isle')
  if(!driving&&!hint&&equipped)hint='<kbd>X</kbd> '+itemById[equipped].name
  if(!driving&&!touchUI&&document.pointerLockElement!==screenCanvas)hint+=' &nbsp; Click to look around'
  html('hint',hint)
@@ -6146,6 +6567,10 @@ function hud(){
  info='<b>'+state+'</b>Nearest unit  ·  '+range+' &nbsp; <kbd>B</kbd> Look back'
  }
  else if(r)info='<b>'+(r.sprint?'Coast Sprint':'Glass Express')+' · '+Math.ceil(r.limit-clock+r.start)+'s</b>Gate '+(r.index+1)+' / '+r.points.length+(r.sprint?'':' · Cargo '+Math.ceil(r.integrity)+'%')
+ else if(onEmber(a)){
+  if(!onEmber(dest))dest=emberStops[0]
+  info='<b style="color:'+dest.color+'">'+dest.name+'</b><kbd>Q</kbd> Next stop &nbsp; <kbd>N</kbd> Map &nbsp; <kbd>P</kbd> Menu'
+ }
  else if(onIsland(a)){
   dest=bay||(onIsland(dest)?dest:cityStops[0])
   info='<b>'+(bay?'H0'+(bay.i+1)+' · '+aircraft[bay.i].short:dest.name)+'</b><kbd>Q</kbd> Next · <kbd>8</kbd> City &nbsp; <kbd>N</kbd> Map'
@@ -6172,7 +6597,7 @@ function hud(){
  $('target').hidden=false
  $('hud').className=heat?(hidden>.1?'searching':'pursuit'):''
  let unit=closestOfficer()
- html('radio',heat?(challenge?'INTERCEPTOR &nbsp; / &nbsp; $300':'PATROL &nbsp; / &nbsp; '+cars.filter(c=>c.mode==='cop').length+' UNITS'):r?'':(unit&&distance(unit,a)<56?'RADAR &nbsp; · &nbsp; 110 KM/H':'POLICE')+' &nbsp; <kbd>J</kbd> Chase')
+ html('radio',heat?(challenge?'INTERCEPTOR &nbsp; / &nbsp; $300':'PATROL &nbsp; / &nbsp; '+cars.filter(c=>c.mode==='cop').length+' UNITS'):r?'':onEmber(a)?'NO PATROLS':(unit&&distance(unit,a)<56?'RADAR &nbsp; · &nbsp; 110 KM/H':'POLICE')+' &nbsp; <kbd>J</kbd> Chase')
  map(dest)
  routeRing.visible=!!r
  if(r)routeRing.position.set(dest.x,.126,dest.z)
@@ -6187,7 +6612,8 @@ function follow(dt){
  orbit*=Math.exp(-dt*1.58)
  let heading=cameraHeading+orbit+(keys.KeyB?PI:0),back=(walking?4.1:6.58)+min(speed*.047,2)+(far?4.25:0)
  if(a.id===22)back+=2.7
- if(a===activeJet)back=(a.spec.bomber?35:a.spec.cargo?39:21)+(far?9:0)
+ if(a.spec?.limo)back+=2.2
+ if(a===activeJet)back=(a.spec.bomber?35:a.spec.cargo?39:a.spec.luxury?31:21)+(far?9:0)
  else if(a.flight)back+=2.4
  if(walking)back*=cos(pitchLook)
  let F=sin(heading),G=-cos(heading),dist=back
@@ -6217,6 +6643,11 @@ function follow(dt){
   const target=bombs.at(-1).body.position
   cam.position.set(target.x+13,target.y+32,target.z+12)
   cam.lookAt(target.x,target.y+2,target.z)
+ }else if(a===activeJet&&a.holdView&&a.cabin){
+  // Seated at the back of the cabin. Drag or hold B to look around.
+  const turn=orbit+(keys.KeyB?PI:0)
+  cam.position.copy(a.g.localToWorld(V(0,2.72,2.9)))
+  cam.lookAt(a.g.localToWorld(V(sin(turn)*5,2.42,2.9-cos(turn)*5)))
  }else if(a===activeJet&&a.holdView){
   cam.position.copy(a.g.localToWorld(V(0,3.14,-9.31)))
   cam.lookAt(a.g.localToWorld(V(0,1.85,-4.34)))
@@ -6224,7 +6655,7 @@ function follow(dt){
   cam.position.set(a.x+11.8,6.1,a.z-23.8)
   cam.lookAt(a.x,1.78,a.z-13.41)
  }else if(a===activeJet){
- cam.position.set(a.x-F*back,a.alt+(a.spec.bomber?15:a.spec.cargo?12:7.8)-a.tilt*7,a.z-G*back)
+ cam.position.set(a.x-F*back,a.alt+(a.spec.bomber?15:a.spec.cargo?12:a.spec.luxury?9.5:7.8)-a.tilt*7,a.z-G*back)
  cam.lookAt(a.x+F*5,a.alt+1.95+a.tilt*5,a.z+G*5)
  }else if(a.flight){
  const rise=clamp(a.alt/45,0,1)
