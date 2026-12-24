@@ -6437,15 +6437,20 @@ addEventListener('mousemove',mouseLook)
 let touchUI=false,touchMode=''
 const fingers=new Map(),stickReach=62
 const flying=c=>c==='jet'||c==='hover',driven=c=>c==='car'||flying(c),walking=c=>c==='foot'||c==='soccer'
+// Phones show only what the moment needs. The rest waits behind the ••• button,
+// which closes itself a few seconds after the last tap.
+let phone=false,drawerUntil=0,landUntil=0
+const drawer=()=>!phone||clock<drawerUntil,slow=()=>!phone||abs(player.v)<4||player.damage>=100||!player.fuel
 // Each pad returns its label for a context, or a falsy value to stay hidden.
 const pads=[
+ ['More','menuPad',c=>phone&&(driven(c)||walking(c))&&'•••'],
  ['KeyP','menuPad',c=>c!=='home'&&c!=='solar'&&'☰'],
- ['KeyF','smallPads',c=>c==='car'?'Exit':c==='solar'&&'Return'],
+ ['KeyF','smallPads',c=>c==='car'?slow()&&'Exit':c==='solar'&&'Return'],
  ['KeyR','smallPads',c=>c==='home'&&'Rest'],
- ['KeyH','smallPads',c=>c==='car'&&'Horn'],
- ['Period','smallPads',c=>(c==='car'||c==='hover')&&'Radio'],
- ['KeyC','smallPads',c=>(driven(c)||walking(c))&&'Camera'],
- ['KeyB','smallPads',c=>(driven(c)||walking(c)&&heat)&&'Look back'],
+ ['KeyH','smallPads',c=>drawer()&&(c==='car'?'Horn':phone&&c==='jet'&&(activeJet.cabin?'Cabin':activeJet.spec.cargo&&'Cargo view'))],
+ ['Period','smallPads',c=>drawer()&&(c==='car'||c==='hover')&&'Radio'],
+ ['KeyC','smallPads',c=>drawer()&&(driven(c)||walking(c))&&'Camera'],
+ ['KeyB','smallPads',c=>(phone?heat||c==='jet'&&bombs.length:driven(c)||walking(c)&&heat)&&'Look back'],
  ['KeyQ','smallPads',c=>c==='jet'&&activeJet.spec.bomber&&activeJet.phase==='Flight'&&'Bomb · '+activeJet.rounds],
  ['KeyX','midPads',c=>c==='soccer'?'Tackle':c==='foot'&&equipped&&'Swing'],
  ['KeyE','midPads',c=>c==='soccer'?'Shoot':c==='home'&&'Leave'],
@@ -6493,17 +6498,26 @@ function touchHtml(s,panel=false){
  }).trim()
 }
 function touchMenu(){
- const items=[['KeyP','Resume'],['KeyN','Map'],['KeyT','Time of day'],['KeyG',quality?'Faster graphics':'Full graphics'],['Comma',muted?'Sound on':'Mute']]
- if(player!==activeJet)items.splice(2,0,['Tab','Inventory'],
-  ...race?[['KeyX','Cancel run']]:[],...player!==foot?[['KeyR','Recover car']]:[],...player.id===14?[['KeyL',player.flight?'Land Roadster':'Fly Roadster']]:[],
-  ['KeyU','Sol Supply'],['KeyO','Car dealer'],['Digit9','Upgrades'],['Jets','Jets'],['KeyI','Garage'],['KeyY','Home'],['KeyK','Wardrobe'],['KeyZ','Soccer'],
-  ['KeyJ','Police chase'],['KeyV','Speed strip'],['Digit5',onIsland(player)?'Fly to mainland':'Island airport'],['KeyM',onEmber(player)?'Fly to mainland':'Ember Isle'],['Digit8','Palm Key City'],['Digit4','Solar probe'])
- show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Menu</h2><div class="menuGrid">'+
-  items.map(([code,label])=>'<button data-key="'+code+'">'+label+'</button>').join('')+'</div>'+
+ const jet=player===activeJet
+ const groups=[
+  ['',[['KeyP','Resume'],['KeyN','Map'],...jet?[]:[['Tab','Inventory']],
+   ...!jet&&race?[['KeyX','Cancel run']]:[],...!jet&&player!==foot?[['KeyR','Recover car']]:[],...!jet&&player.id===14?[['KeyL',player.flight?'Land Roadster':'Fly Roadster']]:[]]],
+  ...jet?[]:[
+   ['Shops',[['KeyO','Car dealer'],['Digit9','Upgrades'],['KeyU','Sol Supply'],['Jets','Jets'],['KeyK','Wardrobe']]],
+   ['Go to',[['KeyI','Garage'],['KeyY','Home'],['Digit8','Palm Key City'],['Digit5',onIsland(player)?'Fly to mainland':'Island airport'],['KeyM',onEmber(player)?'Fly to mainland':'Ember Isle']]],
+   ['Play',[['KeyJ','Police chase'],['KeyZ','Soccer'],['KeyV','Speed strip'],['Digit4','Solar probe']]]],
+  ['Settings',[['KeyT','Time of day'],['KeyG',quality?'Faster graphics':'Full graphics'],['Comma',muted?'Sound on':'Mute']]]
+ ]
+ show('pause','<div class="eyebrow">Port Sol &nbsp; / &nbsp; Paused</div><h2>Menu</h2>'+
+  groups.map(([title,items])=>(title?'<h3 class="menuTitle">'+title+'</h3>':'')+'<div class="menuGrid">'+
+   items.map(([code,label])=>'<button data-key="'+code+'">'+label+'</button>').join('')+'</div>').join('')+
   '<p>Drag the scene to look around. The stick steers, walks and banks. Tap the map to see the whole city.</p>'+
   '<em>Arrest means 5–15 seconds in Port Sol Prison and a $25 fine.</em>')
 }
 function press(code){
+ if(code==='More'){drawerUntil=clock<drawerUntil?0:clock+5;return}
+ if(code==='Land'){landUntil=clock+6;return}
+ if(clock<drawerUntil)drawerUntil=clock+5
  if(mode==='pause'){
   show('')
   if(code==='KeyP')return
@@ -6515,10 +6529,20 @@ function setTouch(on){
  if(touchUI===on)return
  touchUI=on;fingers.clear();touchMode=''
  for(const k in keys)keys[k]=false
- document.body.classList.toggle('touch',on)
+ document.body.classList.toggle('touch',on);fitPhone()
  if(on)releaseMouse()
  else $('touch').hidden=true
 }
+// The short side tells a phone from a tablet whichever way it is held.
+function fitPhone(){
+ phone=touchUI&&min(innerWidth,innerHeight)<=500
+ document.body.classList.toggle('phone',phone)
+ for(const p of pads)if(p.el&&['KeyF','KeyQ','KeyB'].includes(p.code)){
+  const row=$(phone?'midPads':'smallPads')
+  if(p.el.parentElement!==row)row.prepend(p.el)
+ }
+}
+addEventListener('resize',fitPhone)
 function touchContext(){
  if(!active||accident||sentence)return ''
  if(mode)return mode==='home'||mode==='solar'?mode:''
@@ -6533,7 +6557,7 @@ function touchFrame(){
  if(!touchUI)return
  const c=touchContext()
  if(c!==touchMode){
-  touchMode=c;$('touch').hidden=!c
+  touchMode=c;$('touch').hidden=!c;drawerUntil=landUntil=0
   for(const k in keys)keys[k]=false
  }
  for(const p of pads){
@@ -6545,7 +6569,7 @@ function touchFrame(){
  }
  if(!c)return
  for(const f of fingers.values()){
-  if(f.pad){if(f.pad.text)keys[f.pad.code]=true}
+  if(f.pad){if(f.pad.text)keys[f.pad.code]=true;if(clock<drawerUntil)drawerUntil=clock+5}
   else if(f.stick){
    const dx=(f.x-f.x0)/stickReach,dy=(f.y-f.y0)/stickReach,r=hypot(dx,dy)
    const k=r<.12?0:min(1,(r-.12)/.88)/r
@@ -6557,7 +6581,8 @@ function drawStick(f){
  const base=$('stick').style,knob=$('knob').style
  if(!f){base.left=base.top=base.bottom=knob.transform='';return}
  const dx=f.x-f.x0,dy=f.y-f.y0,k=min(1,stickReach/(hypot(dx,dy)||1))
- base.left=f.x0-70+'px';base.top=f.y0-70+'px';base.bottom='auto'
+ const half=$('stick').offsetWidth/2
+ base.left=f.x0-half+'px';base.top=f.y0-half+'px';base.bottom='auto'
  knob.transform='translate('+dx*k+'px,'+dy*k+'px)'
 }
 function touchStart(e){
@@ -6627,6 +6652,7 @@ function initTouch(){
   if(active&&!mode&&!accident&&!sentence)pause()
  })
  setTouch(matchMedia('(pointer:coarse)').matches)
+ $('more').onclick=()=>$('front').classList.toggle('all')
 }
 if(globalThis.matchMedia)initTouch()
 // Drop to the lighter renderer once if a tablet cannot hold a playable rate.
@@ -6714,35 +6740,52 @@ function map(dest){
  nav.rotate(player.h-cameraHeading-(keys.KeyB?PI:0));nav.fillStyle='white';nav.beginPath();nav.moveTo(0,-17);nav.lineTo(13,14);nav.lineTo(0,9);nav.lineTo(-13,14);nav.closePath();nav.fill();nav.stroke()
 }
 function html(id,s){s=touchHtml(s);if($(id)._text!==s){$(id)._text=s;$(id).innerHTML=s}}
+// Phone readouts: the speed, plus fuel and bodywork only once they matter.
+function phoneSpeed(a,driving){
+ if(!driving)return ''
+ const low=[a.fuel<25&&'FUEL '+Math.ceil(a.fuel)+'%',a.damage>40&&'BODY '+Math.ceil(100-a.damage)+'%',gear.nitro&&!a.flight&&nitro>.1&&nitro<2.9&&'NITRO '+Math.round(nitro/3*100)+'%'].filter(Boolean)
+ return '<strong>'+Math.round(abs(a.v)*3.6)+'</strong> <small>KM/H</small>'+(low.length?'<br><small><em>'+low.join(' · ')+'</em></small>':'')
+}
+function phoneFlight(a,html){
+ html('stats',a.phase.toUpperCase())
+ html('speed','<strong>'+Math.round(a.v*3.6)+'</strong> <small>KM/H</small> &nbsp; <strong>'+Math.round(a.alt)+'</strong> <small>M</small>')
+ html('guide',a.spec.cargo?a.direction?(a.direction>0?'Loading':'Unloading')+' · '+Math.round(100*(a.direction>0?a.transfer:6.8-a.transfer)/6.8)+'%':a.cargo?'Cargo on board':'':'')
+ if(a.phase==='Flight'&&clock>landUntil)html('hint',(a.cargo&&!a.transport?'<kbd>E</kbd> Drop pallet ':'')+'<button data-key="Land">Land at…</button>')
+ if(a.island&&a.phase==='Parked')html('hint','<kbd>F</kbd> Exit aircraft &nbsp; <kbd>R</kbd> Store in hangar')
+}
 function hud(){
  let a=player,s=nearestSite(),driving=a!==foot,r=race,dest=heat?null:r?r.points[r.index]:sites[destination],hint=''
  if(clock>noticeUntil)$('toast').textContent=''
  if(a===activeJet){
   const stopped=a.v===0
+  // Phones replace most of these lines, so write each one once at the end.
+  const lines={},set=phone?(id,text)=>{lines[id]=text}:html
   const field=airfields[a.field].name
-  html('stats',field.toUpperCase()+' &nbsp; / &nbsp; '+a.phase.toUpperCase())
-  html('speed',a.spec.name+'<br><strong>'+Math.round(a.v*3.6)+'</strong> KM/H<br><em>'+Math.round(a.alt)+' m</em> ALTITUDE')
-  html('hint',a.phase==='Flight'?'<kbd>A D</kbd> Turn · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>M</kbd> Ember Isle · <kbd>L</kbd> East':a.phase==='Runway'?'<kbd>W</kbd> Hold for takeoff · <kbd>S</kbd> Brake':stopped?'<kbd>F</kbd> Exit aircraft':'Automatic landing · '+field)
-  html('guide',stopped?'<kbd>F</kbd> Exit aircraft':'<kbd>C</kbd> Camera · <kbd>B</kbd> Look back')
-  html('radio',a.cabin?'<kbd>H</kbd> '+(a.holdView?'Outside':'Cabin'):a.phase==='Flight'?'W / S &nbsp; THROTTLE':a.spec.short)
-  if(a.spec.bomber&&a.phase==='Flight')html('guide','<kbd>Q</kbd> Drop bomb · '+a.rounds+' remaining · 40 m minimum')
+  set('stats',field.toUpperCase()+' &nbsp; / &nbsp; '+a.phase.toUpperCase())
+  set('speed',a.spec.name+'<br><strong>'+Math.round(a.v*3.6)+'</strong> KM/H<br><em>'+Math.round(a.alt)+' m</em> ALTITUDE')
+  set('hint',a.phase==='Flight'?'<kbd>A D</kbd> Turn · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>M</kbd> Ember Isle · <kbd>L</kbd> East':a.phase==='Runway'?'<kbd>W</kbd> Hold for takeoff · <kbd>S</kbd> Brake':stopped?'<kbd>F</kbd> Exit aircraft':'Automatic landing · '+field)
+  set('guide',stopped?'<kbd>F</kbd> Exit aircraft':'<kbd>C</kbd> Camera · <kbd>B</kbd> Look back')
+  set('radio',a.cabin?'<kbd>H</kbd> '+(a.holdView?'Outside':'Cabin'):a.phase==='Flight'?'W / S &nbsp; THROTTLE':a.spec.short)
+  if(a.spec.bomber&&a.phase==='Flight')set('guide','<kbd>Q</kbd> Drop bomb · '+a.rounds+' remaining · 40 m minimum')
   if(a.spec.cargo){
    const load=a.transport?a.previous.spec.name:a.loads.length+(a.loads.length===1?' pallet':' pallets')
-   html('radio','<kbd>H</kbd> '+(a.holdView?'Outside':'Cargo camera'))
-   html('guide',a.direction?(a.direction>0?'Loading':'Unloading')+' · '+Math.round(100*(a.direction>0?a.transfer:6.8-a.transfer)/6.8)+'%':a.cargo?'On board · '+load:a.phase==='Runway'?'Ready · '+load:'Hold empty')
+   set('radio','<kbd>H</kbd> '+(a.holdView?'Outside':'Cargo camera'))
+   set('guide',a.direction?(a.direction>0?'Loading':'Unloading')+' · '+Math.round(100*(a.direction>0?a.transfer:6.8-a.transfer)/6.8)+'%':a.cargo?'On board · '+load:a.phase==='Runway'?'Ready · '+load:'Hold empty')
    if(stopped&&a.direction)hint='Cargo moving · Please wait'
    else if(stopped&&a.phase==='Runway'&&!a.transfer)hint=(a.previous!==foot?'<kbd>Q</kbd> '+(a.transport?'Pallets':'Your vehicle')+' · ':'')+'<kbd>E</kbd> Load · <kbd>W</kbd> Load & fly'
    else if(stopped&&a.cargo)hint='<kbd>E</kbd> Unload · '+(a.phase==='Runway'?'<kbd>W</kbd> Take off':field)
    else if(stopped&&a.phase==='Parked')hint='<kbd>F</kbd> '+(a.transport?'Drive unloaded vehicle':'Exit aircraft')
    else if(a.phase==='Flight'&&a.cargo)hint=(a.transport?'Vehicle secured':'<kbd>E</kbd> Drop pallet')+' · <kbd>Space</kbd> Climb · <kbd>Shift</kbd> Descend · <kbd>5</kbd> Palm Key · <kbd>M</kbd> Ember Isle · <kbd>L</kbd> East'
-   if(hint)html('hint',hint)
+   if(hint)set('hint',hint)
   }
-  if(a.island&&a.phase==='Parked')html('guide','<kbd>R</kbd> Store in H0'+(aircraft.indexOf(a.spec)+1)+' · <kbd>F</kbd> Exit')
-  html('target',String((Math.round(a.h*180/PI)%360+360)%360).padStart(3,'0')+'°')
-  $('target').hidden=false;routeRing.visible=false;map(null);return
+  if(a.island&&a.phase==='Parked')set('guide','<kbd>R</kbd> Store in H0'+(aircraft.indexOf(a.spec)+1)+' · <kbd>F</kbd> Exit')
+  if(phone)phoneFlight(a,set)
+  set('target',String((Math.round(a.h*180/PI)%360+360)%360).padStart(3,'0')+'°')
+  for(const id in lines)html(id,lines[id])
+  $('target').hidden=phone;routeRing.visible=false;map(null);return
  }
- html('stats','<b>$'+Math.floor(money).toLocaleString()+'</b>'+(heat?'<em>'+('◆ '.repeat(heat))+(loot?' $'+loot+' BAG':'')+'</em>':district(a.x,a.z).toUpperCase()))
- html('speed',driving?'<small id="tuner">♪ '+stationName()+' &nbsp;<kbd>.</kbd></small><br>'+(gear.nitro&&!a.flight?'<small>SHIFT · NITRO '+Math.round(nitro/3*100)+'%</small><br>':'')+a.spec.name+'<br><small><em>'+(a.v<-.4?'R':a.gear||1)+'</em> &nbsp; '+(a.damage>=100||!a.fuel?'OFF':Math.round((a.rpm||850)/50)*50+' RPM')+'</small><br><strong>'+Math.round(abs(a.v)*3.6)+'</strong> <small>KM/H</small><br><small><em>FUEL '+Math.ceil(a.fuel)+'%</em> &nbsp; BODY '+Math.ceil(100-a.damage)+'%</small>':hypot(a.v,a.strafe)>6?'<em>SUPER SPRINT</em><br><strong>'+Math.round(hypot(a.v,a.strafe)*3.6)+'</strong> <small>KM/H</small>':'<kbd>K</kbd> Wardrobe<br><kbd>Space</kbd> Jump<br><kbd>Shift</kbd> Super sprint')
+ html('stats','<b>$'+Math.floor(money).toLocaleString()+'</b>'+(heat?'<em>'+('◆ '.repeat(heat))+(loot?' $'+loot+' BAG':'')+'</em>':phone?'':district(a.x,a.z).toUpperCase()))
+ html('speed',phone?phoneSpeed(a,driving):driving?'<small id="tuner">♪ '+stationName()+' &nbsp;<kbd>.</kbd></small><br>'+(gear.nitro&&!a.flight?'<small>SHIFT · NITRO '+Math.round(nitro/3*100)+'%</small><br>':'')+a.spec.name+'<br><small><em>'+(a.v<-.4?'R':a.gear||1)+'</em> &nbsp; '+(a.damage>=100||!a.fuel?'OFF':Math.round((a.rpm||850)/50)*50+' RPM')+'</small><br><strong>'+Math.round(abs(a.v)*3.6)+'</strong> <small>KM/H</small><br><small><em>FUEL '+Math.ceil(a.fuel)+'%</em> &nbsp; BODY '+Math.ceil(100-a.damage)+'%</small>':hypot(a.v,a.strafe)>6?'<em>SUPER SPRINT</em><br><strong>'+Math.round(hypot(a.v,a.strafe)*3.6)+'</strong> <small>KM/H</small>':'<kbd>K</kbd> Wardrobe<br><kbd>Space</kbd> Jump<br><kbd>Shift</kbd> Super sprint')
  if(!driving&&closestCar())hint='<kbd>F</kbd> Take '+closestCar().spec.name
  if(s&&!heat&&!r){
  hint=s.type==='Bank'&&driving?'<kbd>F</kbd> Exit to rob the bank':'<kbd>E</kbd> '+({Bank:s.cool>clock?'Vault locked · '+Math.ceil(s.cool-clock)+'s':'Rob '+s.name+' · $1,200',Home:driving?'Home · F to get out':'Enter your house',Garage:'Visit garage',Stadium:'Play soccer',Prison:'Prison rules',Store:'Shop at '+s.name,Upgrade:'Upgrade shop',Motors:'Browse cars from $35',Fuel:'Fill tank · $0.25 per %',Repair:'Rebuild car · $25',Sprint:'Start sprint'+(best?' · Best '+best.toFixed(1)+'s':''),Delivery:'Deliver fragile glass'})[s.type]
@@ -6767,8 +6810,8 @@ function hud(){
   const spec=aircraft[bay.i]
   hint=bay.tow?'Parking '+spec.short:'<kbd>E</kbd> '+(!gear[spec.key]?'Shop':bay.stored?'Fly':'Store')+' '+spec.short
  }
- if(district(a.x,a.z)==='Palm Key City'&&!hint&&!heat&&!r)hint='<kbd>9</kbd> Upgrade shop · <kbd>5</kbd> East Airfield'
- if(fieldAt(a)&&!hint&&!heat&&!r)hint='<kbd>1–3 / 6–7 / 0</kbd> Fly · '+(onEmber(a)?'<kbd>5</kbd> Palm Key · <kbd>M</kbd> East Airfield':'<kbd>5</kbd> East Airfield · <kbd>M</kbd> Ember Isle')
+ if(!phone&&district(a.x,a.z)==='Palm Key City'&&!hint&&!heat&&!r)hint='<kbd>9</kbd> Upgrade shop · <kbd>5</kbd> East Airfield'
+ if(!phone&&fieldAt(a)&&!hint&&!heat&&!r)hint='<kbd>1–3 / 6–7 / 0</kbd> Fly · '+(onEmber(a)?'<kbd>5</kbd> Palm Key · <kbd>M</kbd> East Airfield':'<kbd>5</kbd> East Airfield · <kbd>M</kbd> Ember Isle')
  if(!driving&&!hint&&equipped)hint='<kbd>X</kbd> '+itemById[equipped].name
  if(!driving&&!touchUI&&document.pointerLockElement!==screenCanvas)hint+=' &nbsp; Click to look around'
  html('hint',hint)
@@ -6790,7 +6833,12 @@ function hud(){
  else info='<b style="color:'+dest.color+'">'+dest.name+'</b><kbd>Q</kbd> Next stop &nbsp; <kbd>N</kbd> Map &nbsp; <kbd>P</kbd> Menu'
  const activeItems=supplies.filter(i=>runningEffect(i.id))
  if(activeItems.length)info+='<div class="timed">'+activeItems.map(i=>i.name+' '+Math.ceil(effects[i.id]-clock)+'s').join(' · ')+'</div>'
- html('guide',info)
+ if(phone&&onPitch(a)&&!driving&&!heat&&!r)html('guide','')
+ else if(phone&&!heat&&!r){
+  html('guide','<button data-key="KeyQ"><i id="stopArrow">➤</i><b id="stopName"></b><span id="stopRange"></span></button>'+(activeItems.length?info.slice(info.indexOf('<div class="timed">')):''))
+  html('stopName',dest.name);html('stopRange',Math.round(distance(dest,a))+' m')
+  $('stopArrow').style.transform='rotate('+(angle(atan2(dest.x-a.x,a.z-dest.z)-cameraHeading-(keys.KeyB?PI:0))-PI/2)+'rad)'
+ }else html('guide',info)
  if(dest){
  let bearing=angle(atan2(dest.x-a.x,a.z-dest.z)-cameraHeading-(keys.KeyB?PI:0))
  html('target','<span style="display:inline-block;transform:rotate('+bearing+'rad)">➤</span> &nbsp; '+Math.round(distance(dest,a))+' m'.toString())
@@ -6804,9 +6852,9 @@ function hud(){
   const range=distance(ball,foot)
   const arrow=angle(atan2(ball.x-foot.x,foot.z-ball.z)-cameraHeading)-PI/2
   html('target',range>2?'<span style="display:inline-block;transform:rotate('+arrow+'rad)">➤</span> Ball · '+Math.ceil(range)+' m':'PORT SOL &nbsp; '+goals.join(' – ')+' &nbsp; VISTA')
-  html('speed','<kbd>WASD</kbd> Dribble<br><kbd>E</kbd> Shoot<br><kbd>Z</kbd> Reset ball')
+  if(!phone)html('speed','<kbd>WASD</kbd> Dribble<br><kbd>E</kbd> Shoot<br><kbd>Z</kbd> Reset ball')
  }
- $('target').hidden=false
+ $('target').hidden=phone&&!heat&&!soccer&&!r
  $('hud').className=heat?(hidden>.1?'searching':'pursuit'):''
  let unit=closestOfficer()
  html('radio',heat?(challenge?'INTERCEPTOR &nbsp; / &nbsp; $300':'PATROL &nbsp; / &nbsp; '+cars.filter(c=>c.mode==='cop').length+' UNITS'):r?'':onEmber(a)?'NO PATROLS':(unit&&distance(unit,a)<56?'RADAR &nbsp; · &nbsp; 110 KM/H':'POLICE')+' &nbsp; <kbd>J</kbd> Chase')

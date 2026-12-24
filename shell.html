@@ -134,14 +134,54 @@ kbd{display:inline-block;font:700 12px system-ui;background:#ffffff20;border:1px
 .touch #hint{bottom:max(3.5vh,env(safe-area-inset-bottom));white-space:normal;text-align:center;width:max-content;max-width:calc(100vw - 540px);padding:7px 10px}
 .touch #toast{bottom:auto;top:24vh;white-space:normal;text-align:center;width:max-content;max-width:52vw}
 .touch #panel [data-key]{touch-action:manipulation}
-.menuGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}.touch #panel .menuGrid button{margin:0;padding:0 8px;min-height:50px;background:#ffffff18;color:#fff9e9}.touch #panel .menuGrid button:first-child{background:#ffbe3d;color:#1e1015}
+.menuGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:8px}.touch #panel .menuGrid button{margin:0;padding:0 8px;min-height:50px;background:#ffffff18;color:#fff9e9}.touch #panel .menuGrid [data-key=KeyP]{background:#ffbe3d;color:#1e1015}
 .vaultPad{display:flex;gap:10px;margin-top:18px}.touch #panel .vaultPad button{flex:1;min-height:76px;padding:0;font-size:32px;touch-action:none}.touch #panel .vaultPad button:last-child{font-size:15px;background:#ffffff20;color:white}
 .touch .choose button,.touch .lookrow button{min-width:52px;min-height:44px}.touch .paints button{width:44px;height:40px}.touch .marketTitle button{min-width:48px;min-height:48px}.touch .market nav button{min-height:44px}
 @media(orientation:portrait){.touch #hint{bottom:320px;max-width:94vw}.touch #toast{top:40vh;max-width:84vw}.touch #target{top:calc(4vh + 140px)}#stickZone{height:310px}}
+#more{display:none}.menuTitle{margin:14px 0 6px;font:800 11px system-ui;letter-spacing:.16em;text-transform:uppercase;color:#ffcf76}
+/* Phone layout: one job per corner, and nothing overlaps when turned upright. */
+.phone #touch{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--b:max(14px,env(safe-area-inset-bottom));--t:max(10px,env(safe-area-inset-top))}
+.phone #hud{--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--b:max(14px,env(safe-area-inset-bottom));--t:max(10px,env(safe-area-inset-top))}
+.phone #menuPad{top:var(--t);display:flex;gap:8px}.phone #menuPad button{width:44px;height:44px;font-size:19px}.phone #menuPad [data-key=More]{font-size:13px;letter-spacing:0}
+.phone #map{left:var(--l);top:var(--t);width:78px}
+.phone #radio{display:none}
+.phone #guide{left:calc(var(--l) + 88px);top:var(--t);padding:0;border:0;background:none;font:600 13px system-ui;max-width:min(230px,calc(100vw - 290px))}
+.phone #guide b{font:800 14px system-ui;letter-spacing:0;margin:0}
+.phone #guide button{display:grid;grid-template-columns:auto 1fr;column-gap:9px;align-items:center;text-align:left;margin:0;padding:5px 12px;max-width:100%;border-color:#fff3}
+.phone #guide button *{pointer-events:none}.phone #guide i{grid-row:span 2;color:#ffd471;font-style:normal}.phone #stopName{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.phone #stopRange{font-size:12px;color:#d9d3e2}
+.phone #stats{right:calc(var(--r) + 106px);top:calc(var(--t) + 8px);font-size:11px;letter-spacing:.06em}.phone #stats b{font-size:21px;margin:0}
+.phone #speed{right:var(--r);top:calc(var(--t) + 52px);font-size:13px;line-height:1.15}.phone #speed strong{font-size:30px}
+.phone #smallPads{position:fixed;right:var(--r);top:calc(var(--t) + 104px);gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:min(400px,calc(100vw - 28px))}
+.phone #smallPads button{min-height:44px}
+.phone #pads{gap:10px}.phone #pads div{gap:10px}
+.phone #midPads{flex-wrap:wrap;justify-content:flex-end}.phone #midPads button{width:64px;height:64px;font-size:11px}.phone #pads:not(:has(#bigPads button:not([hidden]))) #midPads{max-width:146px}
+.phone #bigPads button{width:78px;height:84px;font-size:14px}.phone #bigPads [data-key=KeyW]{width:96px;height:100px}
+.phone #stick{left:calc(var(--l) + 6px);bottom:calc(var(--b) + 6px);width:112px;height:112px;opacity:.75}.phone #knob{left:29px;top:29px;width:50px;height:50px}
+.phone #hint{bottom:var(--b);max-width:calc(100vw - 440px);padding:0;background:none;font-size:14px}.phone #hint button{box-shadow:0 3px 14px #0007}
+.phone #toast{top:calc(var(--t) + 96px);max-width:46vw;font-size:15px}
+.phone #target{top:calc(var(--t) + 2px);font-size:14px}.phone #dispatch{padding:8px 12px;font-size:11px}
+.phone #panel{width:min(720px,94vw);max-height:96dvh;padding:14px 16px}.phone h2{font-size:26px;margin:8px 0}
+.phone #panel:has([data-restart]),.phone #panel .choose{max-width:none}
+.phone .menuGrid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}.phone #panel .menuGrid button{min-height:44px;font-size:13px}
+.phone #panel:has(.menuGrid) p,.phone #panel:has(.menuGrid)>em,.phone #panel:has(.menuGrid) h2,.phone #panel:has(.menuGrid) .eyebrow{display:none}.phone .menuTitle{margin:9px 0 4px;font-size:10px}
+.phone .dealer canvas{max-height:30dvh;object-fit:contain;margin:0}.phone .dealer .paints{margin:8px auto}.phone .dealer .specs{margin:4px}.phone .dealer{line-height:1.3}.phone .dealer button{padding:12px 18px}.phone .dealer .choose button{padding:0 14px}.phone .dealer .paints button{padding:0;height:34px}
+.phone #front{padding:max(16px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left))}
+.phone h1{font-size:min(17vw,22vh);margin:14px 0 22px}
+.phone #actions{gap:10px}.phone #actions button{font-size:13px;padding:14px 18px}.phone #actions #play{font-size:15px;padding:16px 26px}
+.phone #more{display:block;background:#ffffff1f;color:#fff9e9;border:1px solid #fff6}
+.phone #front:not(.all) #actions button:not(#play):not(#run):not(#more){display:none}
+.phone .all #more{display:none}.phone #front.all{pointer-events:auto;overflow-y:auto;touch-action:pan-y;justify-content:flex-start}.phone #front.all h1{font-size:34px;margin:10px 0 14px}
+.phone #touch:has(#smallPads button:not([hidden]))~#hud #toast{visibility:hidden}
+@media(orientation:portrait){
+ .phone #hint{bottom:calc(var(--b) + 200px);max-width:92vw}.phone #toast{top:calc(var(--t) + 160px);max-width:84vw}
+ .phone #target{top:calc(var(--t) + 112px)}.phone #midPads{max-width:146px}.phone #stickZone{height:240px;width:50vw}
+ .phone #guide{max-width:calc(100vw - 222px)}.phone #stats{top:calc(var(--t) + 58px);right:var(--r)}.phone #speed{top:calc(var(--t) + 86px)}
+ .phone #smallPads{top:calc(var(--t) + 142px)}
+}
 </style></head><body>
 <canvas id="screen"></canvas>
 <div id="front"><div class="eyebrow"><i class="logo"></i>Port Sol &nbsp; / &nbsp; Free roam</div><h1>GOLDEN<br><span>MILE</span></h1>
-<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="falcon">Fly F-16 ✈</button><button id="su57">Su-57</button><button id="an225">An-225</button><button id="spirit">B-2</button><button id="starfighter">F-104</button><button id="gulfstream">G700</button><button id="fly">Fly Tesla Roadster ↗</button><button id="parker">Parker Solar Probe · 4</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
+<div id="actions"><button id="play">Start engine <b>⟶</b></button><button id="run">Police chase · $300</button><button id="more">Planes &amp; more</button><button id="falcon">Fly F-16 ✈</button><button id="su57">Su-57</button><button id="an225">An-225</button><button id="spirit">B-2</button><button id="starfighter">F-104</button><button id="gulfstream">G700</button><button id="fly">Fly Tesla Roadster ↗</button><button id="parker">Parker Solar Probe · 4</button><button id="pagani">Pagani Zonda R · 1,000 km/h</button></div>
 <footer><span><kbd>WASD</kbd> Drive</span><span><kbd>Space</kbd> Drift</span><span><kbd>F</kbd> Exit car</span><span><kbd>E</kbd> Interact</span><span><kbd>U</kbd> Store</span><span><kbd>Tab</kbd> Inventory</span><span><kbd>5</kbd> Island airport</span><span><kbd>M</kbd> Ember Isle</span><span><kbd>P</kbd> Controls</span></footer></div>
 <div id="mission" hidden><span id="scanCount"></span><div class="eyebrow">NASA &nbsp; / &nbsp; Solar wind survey</div><h2>Parker Solar Probe</h2><div id="sample"></div><footer><span><kbd>WASD</kbd> Steer</span><span>Stay inside each ring to scan</span><span><kbd>F</kbd> Return</span></footer></div>
 <div id="touch" hidden><div id="stickZone"></div><div id="stick"><div id="knob"></div></div><div id="menuPad"></div><div id="pads"><div id="smallPads"></div><div id="midPads"></div><div id="bigPads"></div></div></div>
